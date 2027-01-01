@@ -13,6 +13,7 @@ import type { Eye } from './hand.ts'
 import { Fly, freeSide, goRound, hidden, openSide, photoFrom } from './fly.ts'
 import { names } from './names.ts'
 import { JOINTS } from './found.ts'
+import { changes } from './ground.ts'
 import { openPress } from './press.ts'
 import { followed, riseOf, roomAt } from './sight.ts'
 import { stream } from './stream.ts'
@@ -221,7 +222,7 @@ if (eyes) {
   }
   // With the Hand on, or the admin page open, a press is for the Hand.
   const handed = () => (!!behind?.isOpen() || !!behind?.hand.isOn()) && !past.on
-  const press = openPress({ canvas: eye.canvas, ray: eye.ray, screen: eye.screen, off: () => covered || handed(), shown: () => { const v = atNow(); return v && { s: v.s, now: v.now, next: v.next, name: view!.name, him: () => raccoon.joints(JOINTS) } } })
+  const press = openPress({ canvas: eye.canvas, ray: eye.ray, screen: eye.screen, off: () => covered || handed(), shown: () => { const v = atNow(); return v && { s: v.s, now: v.now, next: v.next, name: view!.name, him: () => raccoon.joints(JOINTS), laid: (x: number, z: number) => changes.laid(x, z) } } })
   fly.clicks = () => !!behind?.isOpen() || handed() || press.takes()
   const behindScenes = (has: boolean) => {
     const button = $('admin'), hand = $('hand'), path = '/admin.js'

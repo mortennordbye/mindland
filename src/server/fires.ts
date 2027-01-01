@@ -8,7 +8,7 @@ import { meansOfFire, unwished } from '../shared/fire.ts'
 import { COOKS, LIGHT } from '../shared/gets.ts'
 import { grows } from '../shared/grow.ts'
 import { OVER } from '../shared/clothes.ts'
-import { waterNear } from '../shared/land.ts'
+import { onPath, waterNear } from '../shared/land.ts'
 import { wished } from '../shared/own.ts'
 import { cook, distanceTo, done, exposure, homeAt, HOT_ASH, inPot, partOf, type Batch, type Built, type InPot, type Heap, type Home } from '../shared/made.ts'
 import { rainAt, wind } from '../shared/seasons.ts'
@@ -179,7 +179,7 @@ export class Fires {
     }
   }
 
-  #open_(x: number, z: number) { const s = this.#s; return !this.#b.grown?.by('other', o => o.hers({ x, z })) && !waterNear(x, z, 0.5) && !this.#b.blocked(x, z) && !s.built.some(b => !b.site && distanceTo(b, x, z) < 0.5) && !s.heaps.some(h => !h.in && Math.hypot(h.x - x, h.z - z) < 0.5) }
+  #open_(x: number, z: number) { const s = this.#s; return !this.#b.grown?.by('other', o => o.hers({ x, z })) && !(grows('order') && onPath(x, z)) && !waterNear(x, z, 0.5) && !this.#b.blocked(x, z) && !s.built.some(b => !b.site && distanceTo(b, x, z) < 0.5) && !s.heaps.some(h => !h.in && Math.hypot(h.x - x, h.z - z) < 0.5) }
   /** With "sense": no fire where it would take his roof or his floor. When his bed is near, it is warm there too, if a free spot allows that. */
   #safeSpot(): { x: number; z: number } | undefined {
     const s = this.#s, bed = s.built.filter(b => !b.held && (b.what === 'bed' || b.what === 'bed of leaves') && this.#near(b) < BESIDE).sort((a, b) => this.#near(a) - this.#near(b))[0], all: { x: number; z: number; warm: number }[] = []

@@ -287,6 +287,16 @@ export class Trying {
   }
   /** What hangs on his pegs is in his house, and from outside his paws do not come to it. */
   #behindWall(o: Heap) { const s = this.#s, b = this.pegs && o.in ? this.pegs.byId(o.in) : undefined; return !!b && homeAt(s.built, s.x, s.z)?.id !== b.pegs!.home }
+  /** What he names for a work hangs on his pegs, and the wall is between him and it: he hears where it is, and nothing begins. */
+  #hangsInside(t: Try): string | undefined {
+    const s = this.#s
+    if (!this.pegs || this.#lent || !s.heaps.some(h => this.#behindWall(h))) return
+    const have = this.have(), said = [...t.things, ...Array.from((t.idea ?? '').matchAll(/\b(?:with|using) ((?:my|the) [\p{L} ]+?)(?= (?:to|so|and|on|in|for|from|round)\b|[.,]|$)/giu), m => m[1]!)]
+    for (const o of said) {
+      const k = this.own.find(o) ? undefined : parse(this.#exact(o))?.what, h = k && !have[k] ? s.heaps.find(h => h.has[k] && this.#near(h) < KNOWN && this.#behindWall(h)) : undefined, b = h && this.pegs.byId(h.in!)
+      if (k && b) return `Your ${h.has[k]!.n === 1 ? `${stuff(k).one} hangs` : `${plainOf(k)} ${isAre(plainOf(k)) === 'are' ? 'hang' : 'hangs'}`} on the ${b.name} ${inWall(b)}.`
+    }
+  }
   #site?: Home // the house on which he works now: what lies beside it is beside him too
   /** What he gets now, and how much of it he has with what was in his paws before. */
   #gets(got: Have, verb = 'got', end = ''): string {
@@ -1199,6 +1209,8 @@ export class Trying {
   }
 
   attempt(t: Try): string {
+    const inside = this.#hangsInside(t)
+    if (inside) return inside
     if (!grows('knack')) return this.#attempts(t)
     const said = [t.on, t.where, t.idea].filter(Boolean).join(' '), act = actOf(t.action, t.idea ?? '', {}), burns = act === 'burn' || act === 'cook' || ON_FIRE.test((t.on ?? '').trim().toLowerCase())
     if (!burns && !wordsIn(said).size) return this.#attempts(t) // he does not say what it shall be, so nothing says that it is another thing

@@ -3,15 +3,17 @@
  * No earth comes or goes: what he takes out lies beside it. Nothing here tells him that it could be done. What the ground is like is in shared/ground.ts, and where it is kept in earth.ts.
  */
 import { DAY } from '../shared/clock.ts'
-import { actOf, parse, plainOf, stuff, STUFF, type Action, type Have } from '../shared/craft.ts'
+import { actOf, list, parse, plainOf, some, stuff, STUFF, type Action, type Have } from '../shared/craft.ts'
 import { JOY } from '../shared/drive.ts'
 import { even, HIGHEST, lay, lift, openStill, type AreaFile } from '../shared/ground.ts'
 import { ground, inCave, isWet, rocksNear, treesNear, WATER, type Pt } from '../shared/land.ts'
-import { distanceTo, homeAt, homesOf, within } from '../shared/made.ts'
+import { grows } from '../shared/grow.ts'
+import { distanceTo, homeAt, homesOf, HV, isStray, outOf, vesselOf, within } from '../shared/made.ts'
 import { sourcesNear } from '../shared/nature.ts'
 import { placeCalled } from '../shared/seen.ts'
 import { across, HOLDS } from '../shared/play.ts'
 import { poseAt, type Activity, type Then } from '../shared/state.ts'
+import { isRing } from '../shared/stone.ts'
 import { oldNear } from '../shared/stories.ts'
 import { STEP } from '../shared/terrain.ts'
 import { samePlace } from '../shared/work.ts'
@@ -19,6 +21,8 @@ import type { Kind } from '../shared/matter.ts'
 import { called } from './begun.ts'
 import type { Earth, How, Job } from './earth.ts'
 import type { Body } from './making.ts'
+import { DOOR, FIRE, howFar, twoPlaces, wantsWay } from './path.ts'
+import { isAre } from './paws.ts'
 import type { Try } from './trying.ts'
 
 /** What his paws can do for it. rate: how fast he digs now. at: a place that he knows by this name. */
@@ -27,6 +31,10 @@ const LOADS = 30, PIECE_TAKES = 0.1, STRETCH = 2 // loads of earth in an hour wi
 const NEAR = 3.6, CREST = 0.42 // metres to work that he goes on with, and how high a wall in a stream stands over the water
 const LOST = 'You cannot dig here now. The earth does not move under your paws.'
 const SMALL = 'small open place', THIN = 0.04 // so deep he goes when only the grass comes off, for a fire
+const HALF = 0.3, FROM_FIRE = 1.1, LONGEST = 24, AT_HOME = 14 // metres of a path between two places: half of its width, how far from the second place it ends, how long it can be, and how far from his door a fire is still the one at his home
+/** The two places in the name of such a path. */
+const ENDS = / from (?:the )?(.+?) to (?:the )?(.+)$/
+const the = (name: string) => (/^\p{Lu}/u.test(name) ? name : `the ${name}`)
 const LEAST = 0.6 // so much of the ground must be free for the work
 const TOOLS = /\b(digging stick|stick|spoon|stone axe|axe|spear|paws?|hands?|claws?|sharp stone)\b/, SOIL = /\b(earth|soil|dirt|mud|turf|sod|ground)\b/
 /** Words for other things that he makes, which have their own answers. */
@@ -119,8 +127,9 @@ export class Digging {
     if (E.areas.lost(j.x, j.z, R + 1.5)) return { n, more: true } // the file went away while he worked
     if (j.how === 'lay') {
       const kind = this.#key(j.kind!), here = kind ? this.#p.have()[kind] ?? 0 : 0, r = j.r ? Math.hypot(j.l, j.r) + 0.3 : Math.sqrt((j.all * 0.25) / Math.PI) + 0.6, ok = this.#ok(j)
-      if (dry) { E.areas.change(j.x, j.z, r, a => { n = lay({ ...a, laid: { ...a.laid } }, j.x, j.z, j.kind!, most, ok, r).used; return a }); return { n, more: false } }
-      E.change(j.x, j.z, r, this.#now, a => { const l = lay(a, j.x, j.z, j.kind!, Math.min(here, most), ok, r); n = l.used; return l.area })
+      const [x, z] = j.first ? out(j, -j.l, 0) : [j.x, j.z], far = j.first ? 2 * j.l + 0.6 : r // the nearest free point comes first, so a path grows from its first end
+      if (dry) { E.areas.change(x, z, far, a => { n = lay({ ...a, laid: { ...a.laid } }, x, z, j.kind!, most, ok, far).used; return a }); return { n, more: false } }
+      E.change(x, z, far, this.#now, a => { const l = lay(a, x, z, j.kind!, Math.min(here, most), ok, far); n = l.used; return l.area })
       if (n) this.#p.use({ [kind!]: n })
       return { n, more: j.did + n < j.all }
     }
@@ -150,6 +159,11 @@ export class Digging {
     const kinds = Object.keys(have), where = `${t.on ?? ''} ${t.where ?? ''}`.toLowerCase(), said = `${act} ${head}`, whole = `${said} ${idea} ${where}`
     const does = actOf(word, idea, all), digs = does === 'dig' || /^(heap|pile|mound|scoop|level|flatten|even|smooth|clear|close|fill|terrace|pave)$/.test(word), makes = /^(make|build|create|form|shape|construct|do|use)$/.test(word)
     if (OTHER.test(head) || (kinds.length && ACROSS.test(idea) && !IS.dam.test(whole) && !/\b(path|trail|road|track|walkway|channel|yard|floor)\b/.test(head) && !IS.hole.test(head))) return // that is a bridge
+    if (kinds.length && grows('order')) {
+      const way = kinds.length === 1 && !soil ? wantsWay(t) : undefined, kind = kinds[0]!
+      if (way) return this.#lays(way.from, way.to, kind, said_[kind]! < all[kind]! ? have[kind]! : Infinity)
+      if (twoPlaces(t) && IS.path.test(whole)) return // a path that he does not want now, or another thing beside it
+    }
     if (kinds.length) {
       if (this.#inHouse(head, `${where} ${idea}`)) return // the floor between his posts is the one of the house
       if (does !== 'spread' && word !== 'pave' && does !== 'press' && !makes && !(does === 'stack' && (IS.path.test(head) || IS.yard.test(head)))) return
@@ -190,10 +204,66 @@ export class Digging {
     const place = how === 'dam' ? undefined : [t.on, t.where].flatMap(o => (o && !/^(to|towards?|from|between|along) /i.test(o) ? this.#p.at(o) ?? [] : []))[0]
     if (place && !place.here) return `${big(place.name)} is too far away to reach.`
     const act: Action = how === 'lay' ? 'spread' : how === 'flat' ? 'press' : 'dig', old = this.#open(how), most = some ? n : Infinity // "4 stones" are 4 stones, and the rest stays his. The floor is as large as before, so it is only begun
-    if (old && !old.done && how !== 'close' && (how !== 'lay' || (this.#key(old.kind!) === kind && (!IS.path.test(words) && !IS.yard.test(words) || (IS.path.test(words) ? IS.path : IS.yard).test(old.name))))) return this.#go(old, STRETCH, undefined, act, most)
+    if (old && !old.done && how !== 'close' && (how !== 'lay' || (this.#key(old.kind!) === kind && (!IS.path.test(words) && !IS.yard.test(words) || (IS.path.test(words) ? IS.path : IS.yard).test(old.name))))) return this.#again(old, most) ?? this.#go(old, STRETCH, undefined, act, most)
     const j = this.#plan(how, words, false, kind, n)
     return typeof j === 'string' ? this.#p.fail(act, j) : this.#go(j, STRETCH, undefined, act, most)
   }
+
+  // ---- a path between two places
+
+  /** A place at his home, or one that he knows. off: so far from it the path begins or ends. most: so far at most, when its edge or what is at it takes more room. */
+  #place(name: string, beside: { x: number; z: number }): { name: string; x: number; z: number; off: number; most: number } | undefined {
+    const s = this.#s, n = name.replace(/^(?:the|my|our) /, ''), by = (o: { x: number; z: number }) => Math.hypot(o.x - beside.x, o.z - beside.z), bare = n.replace(/^(?:(?:old|big|small|little|own|new) )+/, '')
+    if (DOOR.test(n)) { const h = homesOf(s.built).filter(h => h.kind === 'house').sort((a, b) => by(a) - by(b))[0], [x, z] = h ? outOf(h, -0.5, HV + 0.5) : []; return x === undefined || z === undefined ? undefined : { name: 'door', x, z, off: 0, most: 0.6 } }
+    if (FIRE.test(n)) { const near = (all: readonly { x: number; z: number }[]) => all.filter(f => by(f) < AT_HOME).sort((a, b) => by(a) - by(b))[0], f = near(s.fires) ?? near(s.built.filter(isRing)); return f && { name: 'fire', x: f.x, z: f.z, off: FROM_FIRE, most: FROM_FIRE } }
+    const p = placeCalled(s, n) ?? (bare !== n ? placeCalled(s, bare) : undefined)
+    return p && { name: p.name.toLowerCase() === n ? p.name : n, x: p.at[0], z: p.at[1], off: FROM_FIRE, most: 3 }
+  }
+  /** What stands or lies at this point of the line, with its verb. kind: the stones that he lays are not in their own way. */
+  #inWay(x: number, z: number, kind: string): string | undefined {
+    const s = this.#s, d = (o: { x: number; z: number }) => Math.hypot(o.x - x, o.z - z), heap = s.heaps.find(o => !o.in && d(o) < 0.25 && Object.keys(o.has).some(k => k !== kind))
+    if (isWet(x, z) || ground(x, z) < WATER + 0.08) return 'Water is'
+    if (this.#stands(x, z)) {
+      const b = s.built.find(b => !b.held && distanceTo(b, x, z) < 0.45), homes = homesOf(s.built), h = homeAt(s.built, x, z, 0.4) ?? (b?.site ? homes.find(h => h.id === b.site) : undefined), old = oldNear(x, z, 4).find(o => Math.hypot(o.at[0] - x, o.at[1] - z) < 1 || o.solids.some(p => d(p) < p.r + 0.5)), name = h ? '' : b ? called(b) : old?.name
+      if (h?.kind === 'house') return 'Your house stands'
+      if (h) return isStray(h, s.built) ? 'The row of leaning sticks stands' : `The ${homes.some(o => o.kind === 'house' && Math.max(...h.parts.map(p => p.at)) < Math.min(...o.parts.map(p => p.at))) ? 'old ' : ''}shelter stands`
+      if (name) return `${/^\p{Lu}/u.test(name) ? name : `The ${name}`} ${/\bbeds?\b/.test(name) ? 'lie' : 'stand'}${isAre(name) === 'are' ? '' : 's'}`
+      if (s.fires.some(f => d(f) < 0.8)) return 'A fire place is'
+      if (s.play?.towers.some(t => !t.fell && d(t) < 0.5)) return 'Your tower of stones stands'
+      if (s.woods?.some(f => f.down !== undefined && d(f) < 1)) return 'The stump of a tree stands'
+      return treesNear(x, z, 3).some(t => d(t) < t.trunk + 0.7) ? 'A tree stands' : rocksNear(x, z, 5).some(r => d(r) < r.r + 0.4) || inCave(x, z) ? 'Rock is' : 'A bush grows'
+    }
+    const all = heap && Object.entries(heap.has), vessel = heap && vesselOf(heap)
+    if (vessel) return `The ${vessel} stands`
+    return !all ? undefined : all.length > 1 ? `A heap of ${list(all.map(([k]) => plainOf(k)))} lies` : `${some(all[0]![1].n, all[0]![0])} ${all[0]![1].n === 1 ? 'lies' : 'lie'}`
+  }
+  /** The path from the first place to the second one, or why there is none. It never goes another way. */
+  #between(from: string, to: string, kind: string): Omit<Job, 'id'> | string {
+    const s = this.#s, home = this.#place('door', s) ?? s, a = this.#place(from, home), b = this.#place(to, home), no = a ? (b ? undefined : to) : from
+    if (!a || !b) return DOOR.test(no!) ? 'There is no house of yours here.' : FIRE.test(no!) ? 'There is no fire or ash at your home.' : `You know no "${no!.slice(0, 40)}" here.`
+    const far = Math.hypot(b.x - a.x, b.z - a.z), line = { x: a.x, z: a.z, turn: Math.atan2(b.x - a.x, b.z - a.z) }, over = (f: number, o: (x: number, z: number) => string | undefined) => { for (const v of [0, -HALF, HALF]) { const is = o(...out(line, f, v)); if (is) return is } }, shut = (f: number) => over(f, (x, z) => this.#stands(x, z))
+    if (far > LONGEST) return `${big(the(b.name))} is too far away from ${the(a.name)}.`
+    let p = a.off, q = far - b.off
+    while (p < a.most && p < q && shut(p)) p += 0.1
+    while (q > far - b.most && p < q && shut(q)) q -= 0.1
+    if (q - p < 0.8) return `${big(the(b.name))} is only a few steps from ${the(a.name)}.`
+    const [f, v] = local(line, s.x, s.z)
+    if (Math.hypot(f - Math.min(q, Math.max(p, f)), v) > NEAR + 1) return `${big(the(a.name))} is too far away to reach.`
+    for (let at = p; at <= q + 0.01; at += 0.2) { const is = over(at, (x, z) => this.#inWay(x, z, kind)); if (is) return `${is} between ${the(a.name)} and ${the(b.name)}.` }
+    const [x, z] = out(line, (p + q) / 2, 0), is = STUFF[kind] && kind.startsWith('~') ? (stuff(kind) as Kind).is : kind
+    return { how: 'lay', name: `path of ${plainOf(kind)} from ${the(a.name)} to ${the(b.name)}`, x, z, turn: line.turn, r: HALF, l: (q - p) / 2, deep: 0, kind: is, all: 0, did: 0, at: this.#now, first: true }
+  }
+  /** Lays it, or goes on with it. What is on the line now counts, and not what was there before. */
+  #lays(from: string, to: string, kind: string, most: number): string {
+    if (this.#lost()) return LOST
+    const j = this.#between(from, to, kind)
+    if (typeof j === 'string') return this.#p.fail('spread', j)
+    const E = this.#earth, { done: _, ...had } = E.jobs.find(o => o.how === 'lay' && o.name === j.name && o.kind === j.kind && Math.hypot(o.x - j.x, o.z - j.z) < 3) ?? ({} as Partial<Job>), did = had.did ?? 0, { n } = this.#work(j as Job, 1e4, true)
+    if (!n) return this.#p.fail('spread', `Something lies on all of the way ${ENDS.exec(j.name)![0].trim()} already.`)
+    return this.#go({ ...j, ...(had.id && { id: had.id }), did, all: did + n } as Job, STRETCH, undefined, 'spread', most)
+  }
+  /** He goes on with such a path. undefined: it is another work. */
+  #again(j: Job, most = Infinity): string | undefined { const [, from, to] = (j.first && ENDS.exec(j.name)) || [], kind = from && this.#key(j.kind!); return from && to && kind ? this.#lays(from, to, kind, most) : undefined }
 
   /** The work as it lies there in front of him, or why it cannot be. */
   #plan(how: How, words: string, small: boolean | 'thin' = false, kind?: string, n = 0): Job | string {
@@ -270,12 +340,12 @@ export class Digging {
     if (this.#lost()) return LOST
     const rest = Math.max(1, job.all - job.did), here = lays ? Math.min(most, this.#p.have()[this.#key(job.kind!) ?? ''] ?? 0) : Infinity
     if (lays && !here) return `You have no more ${plainOf(this.#key(job.kind!) ?? job.kind!)} here for the ${job.name}.`
-    const each = lays ? 1 / PIECE_TAKES : LOADS * this.#p.rate(), n = Math.max(1, Math.min(rest, here, Math.floor(each * hours * (rest < each * hours * 1.3 ? 1.3 : 1)))), j = first ? E.add(job) : E.put(job), long = n / each
+    const each = lays ? 1 / PIECE_TAKES : LOADS * this.#p.rate(), n = Math.max(1, Math.min(rest, here, Math.floor(each * hours * (rest < each * hours * 1.3 ? 1.3 : 1)))), j = first ? E.add(job) : E.put(job), long = n / each, [x, z] = j.first ? out(j, 2 * j.l * ((j.did + n / 2) / j.all) - j.l, 0) : [j.x, j.z] // on a path he is where the next stones come
     // He stands at the edge of it, on the side where he is now.
-    this.#p.do(act, long, { event: `Worked on the ${j.name}`, earth: { id: j.id, how: lays ? 'lay' : 'dig', x: j.x, z: j.z, n, did: 0, from: j.did / j.all, to: Math.min(1, (j.did + n) / j.all), ...(lays && { of: this.#key(j.kind!)! }), edge: this.#edge(j) } })
+    this.#p.do(act, long, { event: `Worked on the ${j.name}`, earth: { id: j.id, how: lays ? 'lay' : 'dig', x, z, n, did: 0, from: j.did / j.all, to: Math.min(1, (j.did + n) / j.all), ...(lays && { of: this.#key(j.kind!)! }), edge: this.#edge(j) } })
     this.#p.body.changed()
     if (says) return says
-    const time = long > 1.6 ? ' It takes a long time.' : ''
+    const time = `${j.first && here < rest ? (j.did + here === 1 ? ' It is only one, and it lies where the path begins.' : ` ${here === 1 ? 'This one is' : 'These are'} enough for ${howFar((j.did + here) / j.all)} ${the(ENDS.exec(j.name)![2]!)}.`) : ''}${long > 1.6 ? ' It takes a long time.' : ''}`
     if (!first && j.did) return j.how === 'close' ? `You go on and push more earth back into the hole.${time}` : `You go on with the ${j.name}.${time}`
     const what = lays ? `You lay ${plainOf(this.#key(j.kind!)!)} into the ground${this.#p.body.grown?.matters?.matter.byId(this.#key(j.kind!)!)?.shape === 'grain' ? '' : ', one beside the other,'} and press them down.` : {
       hole: 'You dig. The earth that you take out lies in a heap beside the hole.', heap: 'You take earth from the ground all round and heap it up in the middle.', bank: 'You take earth from both sides and heap it up in a long line.', path: 'You take the grass off in a long line and put it to both sides. Bare earth is under it.',
@@ -319,8 +389,9 @@ export class Digging {
     if (j.how === 'close' && done) E.drop(E.jobs.filter(o => o.id !== j.id && !E.pools.some(p => p.id === o.id) && o.how !== 'lay' && Math.hypot(o.x - j.x, o.z - j.z) + o.r < j.r).map(o => o.id).concat(j.id))
     if (j.how === 'close' && !done) this.#p.news('You stopped, and the hole is not full yet.')
     else if (j.name === SMALL && j.deep === THIN) this.#p.news(done ? 'The grass is off in the small round spot, and the earth is bare there.' : 'You stopped, and some grass is still on the small round spot.')
+    else if (j.first && !done) { const [, from, to] = ENDS.exec(j.name)!; const one = stuff(this.#key(j.kind!)!).one; this.#p.news(`${out_ ? '' : 'You stopped. '}${!j.did ? `No ${one} lies between ${the(from!)} and ${the(to!)} yet.${out_ ? '' : ' You still have all that you wanted to lay.'}` : j.did === 1 ? `Only one ${one} lies there, where the path begins at ${the(from!)}.` : `The path begins at ${the(from!)} and reaches ${howFar(j.did / j.all)} ${the(to!)}.`}${out_ ? ` You have no more ${plainOf(this.#key(j.kind!)!)} here.` : ''}`) }
     else if (j.name !== SMALL) this.#p.news(done ? j.how === 'close' ? 'The ground is as it was before you dug here. Only the grass is gone.' : `The ${j.name} is done.${how && ` ${how}`}${j.how === 'dam' ? (pool ? ` No water comes through, and behind it the water ${pool.rise < 0.12 ? 'begins to rise' : 'stands higher than before'}.` : ' But the water still finds a way round it.') : ''}` : `You stopped, and the ${j.name} is ${farOf(j.did / j.all)}.${out_ ? ` You have no more ${plainOf(this.#key(j.kind!)!)} here.` : how && ` ${how}`}`)
-    this.#p.free(done ? j.how === 'close' ? 'Closed a hole in the ground' : j.how === 'lay' ? `Laid the ${j.name}` : j.how === 'hole' ? (j.name === SMALL ? 'Opened the ground a little' : 'Dug a hole') : `Made the ${j.name}` : `Worked on the ${j.name}`)
+    this.#p.free(j.first && !j.did ? '' : done ? j.how === 'close' ? 'Closed a hole in the ground' : j.how === 'lay' ? `Laid the ${j.name}` : j.how === 'hole' ? (j.name === SMALL ? 'Opened the ground a little' : 'Dug a hole') : `Made the ${j.name}` : `Worked on the ${j.name}`)
   }
   /** How deep or how high it is, as his body measures it. */
   #like(j: Job): string {
@@ -330,7 +401,7 @@ export class Digging {
 
   goOn(name: string, hours: number): string | undefined {
     const n = name.toLowerCase().replace(/^(the|my|a) /, ''), j = this.#earth.jobs.filter(j => !j.done && this.#far(j) < NEAR + Math.max(j.r, j.l) && (!n || this.#is(j, n))).sort((a, b) => b.at - a.at)[0]
-    if (j) return this.#go(j, Math.min(4, Math.max(0.25, hours)), undefined, j.how === 'lay' ? 'spread' : j.how === 'flat' ? 'press' : 'dig')
+    if (j) return this.#again(j) ?? this.#go(j, Math.min(4, Math.max(0.25, hours)), undefined, j.how === 'lay' ? 'spread' : j.how === 'flat' ? 'press' : 'dig')
     const done = n && this.#earth.jobs.find(j => this.#far(j) < NEAR + Math.max(j.r, j.l) && this.#is(j, n))
     return done ? `The ${done.name} is done.` : undefined
   }
@@ -366,7 +437,7 @@ export class Digging {
     else if (h < -0.2) out.push('You stand in the ground that you dug out, lower than the grass round you.')
     else if (h > 0.2) out.push('You stand on earth that you heaped up, higher than the grass round you.')
     const jobs = E.jobs.filter(j => this.#far(j) < 9).sort((a, b) => this.#far(a) - this.#far(b)).slice(0, 4)
-    if (jobs.length) out.push(`What you made in the ground here: ${jobs.map(j => { const bare = j.how !== 'lay' && openStill(Math.floor(this.#now / DAY) - E.day(j.x, j.z)); return `the ${j.name}${own(j)} (${where(j.x, j.z)}${j.done ? '' : `, ${farOf(j.did / j.all)}`}${bare !== false && bare < 0.5 ? ', and grass grows on it again' : ''})` }).join('; ')}.`)
+    if (jobs.length) out.push(`What you made in the ground here: ${jobs.map(j => { const bare = j.how !== 'lay' && openStill(Math.floor(this.#now / DAY) - E.day(j.x, j.z)); return `the ${j.name}${own(j)} (${where(j.x, j.z)}${j.done ? '' : j.first && j.did < 2 ? `, ${j.did ? 'only one piece' : 'nothing'} lies there yet` : `, ${farOf(j.did / j.all)}`}${bare !== false && bare < 0.5 ? ', and grass grows on it again' : ''})` }).join('; ')}.`)
     else if (!key && E.day(s.x, s.z) && openStill(Math.floor(this.#now / DAY) - E.day(s.x, s.z)) > 0.5) out.push('The ground is bare earth here, where you worked in it.')
     for (const p of E.pools) if (this.#far(p) < 12 && p.rise > 0) out.push(`Behind your wall of earth ${p.rise < 0.12 ? 'the water begins to rise' : p.rise < 0.26 ? 'the water stands higher than below it' : 'the water stands high, and it is still and dark'} (${where(p.x, p.z)}).`)
     return out

@@ -5,7 +5,7 @@
  */
 import { HOUR } from './clock.ts'
 import { stuff, STUFF } from './craft.ts'
-import { blocked, cellPt, ground, isWet, nearestFree, numbers, rocksNear, treesNear, WATER, type Pt } from './land.ts'
+import { blocked, cellPt, ground, isWet, laidAt, nearestFree, numbers, rocksNear, treesNear, WATER, type Pt } from './land.ts'
 import { rainAt, wetness, yearAt, type Since } from './seasons.ts'
 import { terrain } from './terrain.ts'
 import { chance } from './weather.ts'
@@ -316,7 +316,7 @@ export const HOLE_STAYS = 48 * HOUR, TRAIL_STAYS = 7 * HOUR
 export function softGround(x: number, z: number, now: number, life: Since): Trail['in'] | null {
   if (yearAt(now, life).snow > 0.35) return 'snow'
   const h = ground(x, z)
-  if (h < WATER + 0.02) return null
+  if (h < WATER + 0.02 || laidAt(x, z)) return null
   const k = terrain().kinds(x, z)['clay bank'], rain = Math.max(wetness(now, life), wetness(now - HOUR, life), wetness(now - 2 * HOUR, life))
   return h < WATER + 0.5 || k > 0.5 || (k > 0.2 && rain > 0.4) ? 'mud' : null
 }

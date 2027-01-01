@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { HAULS, HIS_PULL, HORSE_AT, HORSE_PULL, LEADS, onWhat, after, paceOf, pullOf, tripAt, type CartShown, type Haul, type On, type Pose, type Under } from '../shared/cart.ts'
 import { HOUR } from '../shared/clock.ts'
 import { isOne, list, nameStuff, parse, plainOf, stuff, STUFF, type Have } from '../shared/craft.ts'
-import { areaAt, findPath, ground, waterNear, wideGrid, type Grid, type Pt } from '../shared/land.ts'
+import { areaAt, findPath, ground, laidAt, waterNear, wideGrid, type Grid, type Pt } from '../shared/land.ts'
 import { distanceTo, homeAt, placeFor, vesselOf, walkable, type Batch, type Built, type Goods, type Heap } from '../shared/made.ts'
 import { does, isOwn, kilosOf, partsIn, theOwn } from '../shared/own.ts'
 import { isLight, wetness, yearAt } from '../shared/seasons.ts'
@@ -239,6 +239,7 @@ export class Carts implements Part {
   news(says: string) { this.#s.news = [...this.#s.news, says].slice(-6) }
   #under(x: number, z: number): Under {
     const s = this.#s, now = this.#now, trails = this.#b.grown?.part('trails') as { file?: Parameters<typeof wearAt>[0] } | undefined, area = areaAt(x, z), path = trails?.file ? wearAt(trails.file, x, z) : 0
+    if (laidAt(x, z)) return { path: 1, wood: false, soft: false, snow: yearAt(now, s).snow, wet: 0 } // what he laid there is hard and flat
     return { path, wood: area === 'old forest' || area === 'pine slope', soft: ground(x, z) < WATER + 0.22, snow: yearAt(now, s).snow, wet: wetness(now, s) }
   }
   /** A round at the start, when his way goes back past it: it does not turn on the spot with him before it. */

@@ -229,3 +229,10 @@ test('pegs say what hangs on them, and each thing there is found and told by its
   s.built = s.built.map(o => (o.id === b.id ? { ...o, wear: 0.45 } : o)); assert.match(tells(`built:${b.id}`)!.join(' '), /2 of them are broken\./)
   s.heaps = []; assert.equal(tells('hung:h1:stone axe:0'), undefined); assert.equal(stillAt(scene(), { of: 'hung:h1:stone axe:0', x: 0, y: 0, z: 0, r: 0 }), undefined)
 })
+
+test('stones that he laid into the ground are found and told, and what stands on them wins', t => {
+  const { w, s, scene } = life(t), p = at(-3, -4, 1.2), x = Math.round(p.x * 2) / 2, z = Math.round(p.z * 2) / 2, laid = (a: number, b: number) => (Math.abs(a - x) < 0.01 && Math.abs(b - z) < 1.01 ? 'flat stone' : undefined), now = scene({ laid }), from = on(s, { x: x - 2, z }, 1.6)
+  const press = (b: number, up = 0) => found(now, look(from, on(s, { x, z: z + b }, up)))
+  assert.deepEqual(says(now, press(0)), ['Flat stones', 'He laid them into the ground']); assert.match(press(0.5)!.of, /^laid:/); assert.equal(press(2.5), undefined); assert(stillAt(now, press(0)!)); assert.equal(stillAt(scene(), press(0)!), undefined)
+  const pile = made(w, 'figure', { x, z }, { name: 'small tower', mix: mix('flat stone', 3) }); assert.equal(press(0, 0.1)?.of, `built:${pile.id}`)
+})

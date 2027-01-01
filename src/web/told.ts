@@ -6,7 +6,7 @@ import { BIRDS, hogAt } from '../shared/animals.ts'
 import { fresh } from '../shared/belongings.ts'
 import { dayNumber, HOUR } from '../shared/clock.ts'
 import { stateOf } from '../shared/clothes.ts'
-import { list, partsOf, some, stuff, type Have } from '../shared/craft.ts'
+import { list, partsOf, plainOf, some, stuff, type Have } from '../shared/craft.ts'
 import { isYoung } from '../shared/felled.ts'
 import { sits } from '../shared/gestures.ts'
 import { bushName, newBushesNear, treeName } from '../shared/grove.ts'
@@ -146,6 +146,7 @@ export function tell(w: Scene, of: string): Told | undefined {
       const burns = f.until > now, coal = Math.floor(f.coal ?? 0)
       return { name: burns ? 'Fire' : 'Fireplace', sub: burns ? 'It burns' : 'The fire is out', lines: [!burns && (now - f.until < HOT_ASH ? 'The ash is still warm.' : 'The ash is cold.'), !burns && coal > 0 && `${coal === 1 ? 'A piece' : 'Pieces'} of charcoal ${coal === 1 ? 'lies' : 'lie'} in it.`].filter(t => !!t) as string[] }
     }
+    case 'laid': { const [x = NaN, z = NaN] = id.split(',').map(Number), of = w.laid?.(x, z), k = of && stuff(of) ? of : undefined; return of ? { name: k ? big(plainOf(k)) : 'Stones', sub: 'He laid them into the ground', lines: [] } : undefined }
     case 'plant': case 'tree': case 'rock': case 'bush': return nature(w, kind, id)
     default: return animal(w, kind, id)
   }

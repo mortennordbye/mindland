@@ -26,6 +26,7 @@ const MAKES: [Try, 'cover' | 'stack'][] = [
   [tries('pile up', ['12 sticks'], 'dry wood for the fire, kept for later'), 'stack'], [tries('build', ['12 sticks', '4 bunches of long grass'], 'a wood stack by my house'), 'stack'], [tries('store', ['12 sticks'], 'a wood pile'), 'stack'],
   [tries('spread', ['5 bunches of long grass'], 'a roof over my wood'), 'cover'], [tries('build', ['6 reeds', '12 sticks'], 'a roof over my wood'), 'cover'], [tries('lay', ['6 reeds'], 'keep the rain off', 'pile of sticks'), 'cover'], [tries('tie', ['5 bunches of long grass'], 'a cover over the sticks beside my house'), 'cover'],
   [tries('stack', ['12 sticks'], 'a proper damn wood pile, kept off the wet ground for when it rains'), 'stack'], [tries('lay', ['5 bunches of long grass'], 'a cover of long grass over my damn wood'), 'cover'],
+  ...['wood stack', 'pile of sticks', 'my wood'].map((on): [Try, 'cover'] => [tries('spread', ['5 bunches of long grass'], 'a cover over the sticks', on), 'cover']),
 ]
 /** These he did already, and they are another thing. */
 const OTHERS: Try[] = [
@@ -35,6 +36,7 @@ const OTHERS: Try[] = [
   ...['a roof of sticks and reeds', 'a thick roof of poles and reeds', 'a good roof of sticks and grass', 'a tight roof of sticks', 'a cover of sticks and reeds', 'a roof of reeds on sticks', 'a roof of sticks that keeps the rain off'].flatMap(idea => [tries('build', ['8 reeds', '8 sticks'], idea), tries('lay', ['8 reeds', '8 sticks'], idea)]),
   tries('stack', ['8 sticks'], 'a proper damn stack to stand on, so my paws reach the beam'), tries('stack', ['6 sticks'], 'wood off the ground for the fire now'),
   tries('spread', ['6 reeds'], 'mend the roof so my wood stays dry', 'roof'), tries('stack', ['6 sticks'], 'dry sticks for a fire', 'floor under the roof'), tries('stack', ['12 sticks'], 'a wall of sticks'), tries('stack', ['6 sticks'], 'a fire', 'fire'),
+  tries('spread', ['6 bunches of long grass'], 'a cover over the sticks'), tries('spread', ['6 bunches of long grass'], 'a cover over the sticks', 'sticks'), tries('spread', ['6 bunches of long grass'], 'a cover over the sticks', 'row of leaning sticks'),
 ]
 test('his words for a stack of wood and for a cover over it are that, and his other words stay what they were', () => {
   for (const [t, is] of MAKES) assert.equal(wants(t), is, JSON.stringify(t))

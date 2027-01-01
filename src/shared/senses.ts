@@ -4,7 +4,7 @@
  */
 import { BIRDS, birdAt, hogAt } from './animals.ts'
 import { DAY, HOUR, hourOf, MINUTE } from './clock.ts'
-import { belongs, inCave, waterNear, type Pt } from './land.ts'
+import { belongs, inCave, laidAt, waterNear, type Pt } from './land.ts'
 import { landmarksNear } from './landmarks.ts'
 import { exposure, homeAt } from './made.ts'
 import { amountAt, sourcesNear, type Material } from './nature.ts'
@@ -20,6 +20,7 @@ export type Air = {
   ate: string // what he ate last
   light: boolean; hour: number; season: string; year: Year
   rain: number; snow: number; wind: number; warm: number; mist: number // now. warm: degrees
+  laid?: string | undefined // what he laid into the ground under his feet
   damp: number // how much it rained in the last hours, while it does not rain now
   far(at: Pt): number
   /** Did this happen in the last minutes of his day? */
@@ -33,7 +34,7 @@ export function airOf(s: State, now: number): Air {
   const e = exposure(s.built, s.x, s.z), next = (a: Pt[]) => Math.min(Infinity, ...a.map(far)), at = (f: { x: number; z: number }): Pt => [f.x, f.z]
   if (rain < 0.05) for (let i = 1; i <= 6; i++) damp = Math.max(damp, rainAt(now - i * HOUR / 2, s) * (1 - i / 8))
   return {
-    s, now, rain, damp, far, inside: (!!e.home && e.rain < 0.5) || inCave(s.x, s.z), house: e.home?.kind === 'house' && e.floor && e.rain < 0.5, light: isLight(now, s), hour: hourOf(now), season: seasonOf(now, s), year: yearAt(now, s),
+    s, now, rain, damp, far, laid: laidAt(s.x, s.z), inside: (!!e.home && e.rain < 0.5) || inCave(s.x, s.z), house: e.home?.kind === 'house' && e.floor && e.rain < 0.5, light: isLight(now, s), hour: hourOf(now), season: seasonOf(now, s), year: yearAt(now, s),
     fire: next(s.fires.filter(f => f.until > now).map(at)), ash: next(s.fires.filter(f => f.until <= now && now - f.until < DAY).map(at)), soil: next(s.built.filter(o => o.what === 'garden bed' && o.left <= 0).map(at)),
     ate: s.events.findLast(o => isDeed('Ate ', o.text))?.text.slice(4) ?? '',
     snow: snowfall(now, s), wind: wind(now, s), warm: degreesAt(now, s), mist: mist(now, s),
@@ -103,8 +104,8 @@ export const SENSES: Sense[] = [
   { key: 'berries in the sun', by: 'smell', name: 'the smell of berries', is: a => (a.season === 'summer' ? 0.65 * among(a, 'berry slope') : 0), say: ['It smells of warm berries.', 'The bushes smell sweet, and a little sour.', 'The air here tastes red.'] },
   { key: 'wet clay', by: 'smell', name: 'the smell of wet clay', is: a => (bare(a) ? 0.5 * among(a, 'clay bank') : 0), say: ['It smells of cold, wet clay.', 'The bank smells heavy, like earth after rain.', 'Reeds and mud, that is what the air smells of.'] },
 
-  { key: 'cold grass', by: 'skin', name: 'cold grass under your paws', is: a => (out(a) && bare(a) && a.rain === 0 && a.warm < 10 && a.hour < 10 ? 0.6 : 0), say: ['The grass is cold under your paws.', 'Dew wets your feet.', 'The grass is stiff and cold this early.', 'Cold drops run off the grass onto your toes.'] },
-  { key: 'mud', by: 'skin', name: 'mud between your toes', is: a => (out(a) && bare(a) && Math.max(a.damp, a.rain) > 0.3 && (a.soil < 2.5 || !!waterNear(a.s.x, a.s.z, 1.5)) ? 0.7 : 0), say: ['Mud comes up between your toes.', 'The ground is soft and sticky, and your feet sink in.', 'The mud holds your foot for a moment before it lets go.'] },
+  { key: 'cold grass', by: 'skin', name: 'cold grass under your paws', is: a => (out(a) && !a.laid && bare(a) && a.rain === 0 && a.warm < 10 && a.hour < 10 ? 0.6 : 0), say: ['The grass is cold under your paws.', 'Dew wets your feet.', 'The grass is stiff and cold this early.', 'Cold drops run off the grass onto your toes.'] },
+  { key: 'mud', by: 'skin', name: 'mud between your toes', is: a => (out(a) && !a.laid && bare(a) && Math.max(a.damp, a.rain) > 0.3 && (a.soil < 2.5 || !!waterNear(a.s.x, a.s.z, 1.5)) ? 0.7 : 0), say: ['Mud comes up between your toes.', 'The ground is soft and sticky, and your feet sink in.', 'The mud holds your foot for a moment before it lets go.'] },
   { key: 'clay on the paws', by: 'skin', name: 'clay on your paws', is: a => (has(a, 'clay', 'soft pot') ? 0.8 : 0), say: ['The clay is cold and smooth on your paws.', 'The clay dries on your paws, and the skin gets tight.', 'Your paws leave their marks in the clay.'] },
   { key: 'rough wood', by: 'skin', name: 'rough wood in your paws', is: a => (has(a, 'log', 'pole') || (did(a, /^(Worked on|Built)/, 8) && has(a, 'stick', 'board')) ? 0.55 : 0), say: ['The bark is rough on your paws.', 'Small sharp bits of wood prick your paw, and they fall off when you rub it.', 'Your arms are heavy, and your paws are warm from the work.'] },
   { key: 'hard ground', by: 'skin', name: 'the hard ground', is: a => (a.just(a.s.woke, 25) && !bed(a) ? 0.9 : 0), say: ['Your side hurts where you lay on the ground.', 'The cold of the ground has gone into your bones.', 'The grass has pressed its lines into your cheek.'] },

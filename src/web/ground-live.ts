@@ -29,7 +29,7 @@ export class GroundLive {
       const { land, root } = this.#garden
       this.#drawn = new ChangedGround(changes, (land.root.children[0] as THREE.Mesh).material as THREE.MeshStandardMaterial, () => this.#garden.surface)
       root.add(this.#drawn.root)
-      putOver({ high: (x, z) => changes.high(x, z), feet: (x, z) => changes.feet(x, z), water: (x, z) => this.#water(x, z) })
+      putOver({ high: (x, z) => changes.high(x, z), feet: (x, z) => changes.feet(x, z), water: (x, z) => this.#water(x, z), laid: (x, z) => changes.laid(x, z) })
     }
     const squares: [number, number][] = []
     for (const [k, a] of this.#had) if (!now.has(k) || today !== this.#today) squares.push(...changes.set(a, true)) // on another day the grass is another one
