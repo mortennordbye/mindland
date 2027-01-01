@@ -5,7 +5,7 @@ import type { Built, Goods } from '../shared/made.ts'
 import { hooks } from '../shared/hung.ts'
 import { isDried, isUnder } from '../shared/store.ts'
 import { OVER } from '../shared/clothes.ts'
-import { coverIn, STACK } from '../shared/stack.ts'
+import { coverIn, openIn, STACK } from '../shared/stack.ts'
 import { DRY, FROND, LEAF, piece, REED, STRAW, tieColour } from './goods.ts'
 import { farmed, harvestOf } from './harvest.ts'
 import { kindPiece, sizeOf } from './newkind.ts'
@@ -167,12 +167,15 @@ export function stack(o: Parts, b: Built) {
   for (const [i, k] of [[0, 1], [2, 3]] as const) { const a = top(i), c = top(k); o.pole([a[0] - 0.14, a[1], a[2] + 0.03], [c[0] + 0.11, c[1] + 0.02, c[2] + 0.03], 0.02, BARK); for (const p of [a, c]) o.lash([p[0], p[1], p[2] + 0.015], [1, 0, 0], [0, 1, 0], 0.022, 0.026, tie, 2, 0.03) }
   const z0 = -SV - 0.13, z1 = SV + 0.2, fall = (BACK - FRONT) / (2 * SV), at = (x: number, z: number, up: number): V3 => [x, BACK + 0.03 - fall * (z + SV) + up, z], tilt = Math.atan(fall), long = Math.hypot(z1 - z0, fall * (z1 - z0))
   for (let i = 0; i < 4; i++) { const x = (i - 1.5) * 0.37 + lean[i]!; o.pole(at(x, z0 + 0.02 * i, 0.01), at(x + lean[3 - i]!, z1 - 0.03 * i, 0.01), 0.015, BARK) }
-  const bark = cover.of === 'bark' || cover.of === 'board', ROWS = bark ? 2 : 3, n = Math.max(ROWS, Math.min(bark ? 8 : 18, Math.round(cover.n * (bark ? 1.4 : 2.6)))), colours = cover.of === 'reed' ? REED : cover.of === 'grass' ? STRAW : cover.of === 'fern' ? FROND : LEAF
-  for (let i = 0, row = 0, k = 0; i < n; i++, k++) { // what he has goes into the rows from below, and the last one can have a gap
-    const m = Math.ceil(n / ROWS); if (k === m) { row++; k = 0 }
-    const wide = (STACK.w + 0.16) / m, x = (k + 0.5 - m / 2) * wide + o.rr(-0.03, 0.03), yaw = o.rr(-0.09, 0.09), half = long * (bark ? 0.6 : 0.5), from = z1 - 0.03 - (row + 1) * (z1 - z0) / ROWS
-    if (bark) o.bark(wide * 1.14, half, at(x, row ? z0 + half * 0.46 : z1 - half * 0.46, 0.045 + 0.035 * row), [-H + tilt, 0, yaw], [1.0, 0.76, 0.56])
-    else o.thatch(wide * 1.25, half * (row ? 1.05 : 0.95), at(x, from, 0.035 + 0.022 * row), [-H + tilt, 0, yaw], colours, 24)
+  const bark = cover.of === 'bark' || cover.of === 'board', ROWS = bark ? 2 : 3, m = Math.max(1, Math.round(Math.min(bark ? 8 : 18, cover.n * (bark ? 1.4 : 2.6)) / ROWS)), colours = cover.of === 'reed' ? REED : cover.of === 'grass' ? STRAW : cover.of === 'fern' ? FROND : LEAF
+  // Each row is full. What the weather took, or what he never had, is missing in step with the words for it, and not by chance.
+  const holds = (i: number) => ((i + 1) * 0.618034) % 1 + 0.4 * Math.floor(i / m) // the lower edge goes first: there no other row lies over it
+  const order = Array.from({ length: ROWS * m }, (_, i) => i).sort((a, b) => holds(a) - holds(b)), { much } = openIn(b), gone = new Set(order.slice(0, Math.ceil(much * order.length)))
+  for (let i = 0; i < ROWS * m; i++) {
+    const row = Math.floor(i / m), k = i % m, wide = (STACK.w + 0.16) / m, x = (k + 0.5 - m / 2) * wide + o.rr(-0.03, 0.03), yaw = o.rr(-0.09, 0.09), half = long * (bark ? 0.6 : 0.5), from = z1 - 0.03 - (row + 1) * (z1 - z0) / ROWS
+    if (gone.has(i)) continue
+    if (bark) o.bark(wide * 1.14, half, at(x, row ? z0 + half * 0.46 : z1 - half * 0.46, 0.045 + 0.035 * row), [-H + tilt, 0, yaw], [1.0, 0.76, 0.56], false)
+    else o.with(() => o.thatch(wide * 1.25, half * (row ? 1.05 : 0.95), at(x, from, 0.035 + 0.022 * row), [-H + tilt, 0, yaw], colours, 24))
   }
   // Something heavy lies on it, so that the wind does not take it.
   o.pole(at(-SU - 0.12, -0.13, 0.1), at(SU + 0.04, -0.08, 0.1), 0.02, BARK); if (h['flat stone'] || h.stone) o.stone(0.09, at(0.3, -0.05, 0.13), 0.5)
@@ -184,7 +187,7 @@ export function stacked(o: Parts, has: Goods) {
   for (let i = 0, m = Math.min(16, n('pole')); i < m; i++) { const row = Math.floor(i / 6), k = i % 6; o.pole([-0.85 + o.rr(-0.06, 0.06), y + 0.042 + row * 0.075, (k - 2.5) * 0.092 + (row % 2) * 0.03], [0.85 + o.rr(-0.06, 0.06), y + 0.042 + row * 0.075, (k - 2.5) * 0.092], 0.04 + o.rr(-0.006, 0.006), BARK) }
   y += Math.ceil(Math.min(16, n('pole')) / 6) * 0.078
   /** Each piece rolls down to where it lies lowest between those that are there, so the thick ones are below, and what is not full is higher at one side. */
-  const lies: { x: number; y: number; r: number }[] = [], tones: V3[] = [[1.5, 1.16, 0.88], [1.25, 0.95, 0.72], [1.8, 1.42, 1.08], [1.38, 1.02, 0.76], [1.5, 1.36, 1.16]]
+  const lies: { x: number; y: number; r: number }[] = [], tones: V3[] = [[2.6, 1.6, 0.92], [2.25, 1.35, 0.76], [3.0, 1.9, 1.1], [2.45, 1.45, 0.8], [2.55, 1.75, 1.1]] // warm and light: under the cover only the blue of the sky falls on it
   const roll = (m: number, r0: number, l: number, vary: number) => {
     for (let i = 0; i < m; i++) {
       const r = r0 * (1 + o.rr(-vary, vary)), room = wide / 2 - r, push = o.rr(0, 0.05)

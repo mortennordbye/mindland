@@ -25,12 +25,17 @@ export function coverIn(h: Have): { of: string; n: number; tight: number } | und
 /** How much of the rain comes to the wood in it, 0 to 1. */
 export function rainIn(b: Built): number { const c = coverIn(b.mix.body?.parts ?? {}); return c ? 1 - BEST * Math.min(1, c.tight / ENOUGH) * (1 - b.wear) : 1 }
 
+/** Where the sky shows through the cover, and how much of it that is, 0 to 1. What he reads and what the window shows both come from here. "": it is whole. */
+export function openIn(b: Built): { is: 'most' | 'holes' | 'gaps' | ''; much: number } {
+  const c = coverIn(b.mix.body?.parts ?? {}), thin = c ? c.tight / ENOUGH : 1
+  return b.wear > 0.6 ? { is: 'most', much: Math.min(0.9, b.wear + 0.1) } : b.wear > 0.25 ? { is: 'holes', much: b.wear * 1.1 } : thin < 0.6 ? { is: 'gaps', much: 0.5 * (1 - thin) } : { is: '', much: 0 }
+}
 const big = (t: string) => t[0]!.toUpperCase() + t.slice(1)
 /** What lies over it, for the eye: "Reeds lie over it, tied with a rope." */
 export function overIt(b: Built): string {
   const h = b.mix.body?.parts ?? {}, c = coverIn(h), name = c ? plainOf(c.of) : ''
   if (!c) return 'Nothing lies over the wood.'
-  const gaps = b.wear > 0.6 ? 'Most of it is gone.' : b.wear > 0.25 ? 'There are holes in it.' : c.tight < ENOUGH * 0.6 ? 'There are gaps in it.' : ''
+  const gaps = { most: 'Most of it is gone.', holes: 'There are holes in it.', gaps: 'There are gaps in it.', '': '' }[openIn(b).is]
   return `${big(name)} ${/s$/.test(name) && !/grass$/.test(name) ? 'lie' : 'lies'} over it, tied with ${h.rope ? 'a rope' : h.vine ? 'a vine' : 'more of it'}.${gaps && ` ${gaps}`}`
 }
 /** What he sees when he looks at it. The wood that lies in it comes after this. */

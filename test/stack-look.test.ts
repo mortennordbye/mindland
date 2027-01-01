@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import * as THREE from 'three'
 import type { Built, Goods } from '../src/shared/made.ts'
 import { hung, rack, stack, stacked } from '../src/web/keeps.ts'
+import { coverIn, openIn, overIt } from '../src/shared/stack.ts'
 import { Parts, type Fine } from '../src/web/parts.ts'
 
 const batch = (n: number) => ({ n, old: 0, wet: 0 })
@@ -24,4 +25,29 @@ test('a full wood stack is no more work to draw than a full drying rack, near an
       for (const k of is.kinds) assert(['wood', 'plain', 'stone'].includes(k), k)
     }
   }
+})
+/** The cover seen from above, along its slope, in squares of 4 cm: how many of them nothing lies over, without the outermost frayed edge. */
+function open(fine: Fine, b: Built): number {
+  const o = new Parts(1, fine); o.begin(b, new THREE.Matrix4()); stack(o, b)
+  const bark = coverIn(b.mix.body!.parts!)!.of === 'bark', lies = new Set<string>(), U = 0.56, V = 0.34, S = 0.04
+  for (const [kind, g] of o.all()) if (kind === (bark ? 'wood' : 'plain')) {
+    const at = g.attributes.position!
+    for (let i = 0; i < at.count; i += 3) { // each triangle, where it is high enough to be the cover
+      const [p, q, r] = [0, 1, 2].map(j => [at.getX(i + j), at.getY(i + j), at.getZ(i + j)]) as [number[], number[], number[]]
+      if (Math.min(p[1]!, q[1]!, r[1]!) < 0.42) continue
+      for (let m = 0; m <= 24; m++) for (let n = 0; n <= 24 - m; n++) { const [s, t] = [m / 24, n / 24], [x, z] = [0, 2].map(j => p[j]! + (q[j]! - p[j]!) * s + (r[j]! - p[j]!) * t) as [number, number]; lies.add(`${Math.floor(x / S)} ${Math.floor(z / S)}`) }
+    }
+  }
+  let n = 0
+  for (let x = Math.ceil(-U / S); x < U / S - 1; x++) for (let z = Math.ceil(-V / S); z <= 8; z++) if (!lies.has(`${x} ${z}`)) n++
+  return n
+}
+test('a cover that is called whole has no hole, and one with gaps in its words has them in the picture, near and far', () => {
+  for (const id of ['b900', 'b31']) for (const parts of [{ stick: 4, grass: 7, rope: 1 }, { stick: 4, grass: 6 }, { stick: 4, reed: 5 }, { pole: 4, bark: 5, vine: 1 }] as Record<string, number>[]) for (const fine of [0, 1, 2] as const) {
+    const b = (wear: number, more = parts) => thing(more, { id, store: 'wood', wear }), words = `${id} ${Object.keys(parts)[1]} ${Object.values(parts)[1]} at ${fine}`, are = [0, 0.05, 0.24, 0.3, 0.7].map(w => open(fine, b(w)))
+    if (process.env.SHOW) console.log(words, are.join())
+    for (const w of [0, 0.05, 0.24]) { assert.equal(openIn(b(w)).is, ''); assert.doesNotMatch(overIt(b(w)), /gaps|holes|gone/) }
+    assert(are[0]! <= 2 && are[1]! <= 2 && are[2]! <= 2, `${words}: ${are}`); assert.match(overIt(b(0.3)), /There are holes in it/); assert(are[3]! > are[0]! + 6, `${words}: ${are}`); assert(are[4]! > are[3]!, `${words}: ${are}`)
+  }
+  const thin = thing({ stick: 4, grass: 3 }, { store: 'wood' }); assert.match(overIt(thin), /There are gaps in it/); for (const fine of [0, 1, 2] as const) assert(open(fine, thin) > 8)
 })
