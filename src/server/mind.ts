@@ -211,7 +211,7 @@ export class Mind {
     })
     world.on('change', () => { if (world.state.activity.kind === 'sleep') void this.dream() })
     this.#sort()
-    this.#file = new TalkFile(memory.dir, [o.model, ALL_TOOLS, grows('sense') ? `${knowsNow(FACTS)}${EACH_BEGINS}${grows('rows') ? ROWS : ''}${grows('voice') ? VOICE : ''}${(['knack', 'quiet', 'between', 'idle'] as const).filter(grows).map(g => ` ${g}`).join('')}` : FACTS, ...(['evening', 'order'] as const).filter(grows)]) // these words change only his tools
+    this.#file = new TalkFile(memory.dir, [o.model, ALL_TOOLS, grows('sense') ? `${knowsNow(FACTS)}${EACH_BEGINS}${grows('rows') ? ROWS : ''}${grows('voice') ? VOICE : ''}${(['knack', 'quiet', 'between', 'idle'] as const).filter(grows).map(g => ` ${g}`).join('')}` : FACTS, ...(grows('evening') ? ['evening'] : [])]) // these words change only his tools
     this.#resume()
     this.#marks(...memory.wishes.open) // which steps wait or are over is no part of the saved plan, and the windows ask for the open step before his next thought
     const held = this.#file.held() // the program ended while words were left out. Nobody knows if they were the reason
