@@ -74,7 +74,7 @@ function read(file: string): File {
   return f?.v === 1 && Array.isArray(f.all) ? { v: 1, all: f.all.filter(isPlace), ...(round && { round }) } : { v: 1, all: [] }
 }
 const steps = (from: number, to: number, by: number) => Array.from({ length: Math.floor((to - from) / by + 1e-6) + 1 }, (_, i) => from + i * by)
-const IN = 0.4, OUT = 0.5, HEAPS = 0.45, AROUND = 9 // metres: from the middle of a wall to what lies along it, between two heaps, and how far from his house a heap still belongs to it
+const IN = 0.4, OUT = 0.5, HEAPS = 0.44, AROUND = 9 // metres: from the middle of a wall to what lies along it, between two heaps (less than the 0.45 from one spot to the next, or the rounding of a processor takes each second spot), and how far from his house a heap still belongs to it
 /** The spots along a wall, in the directions of the house. */
 const along = (w: Wall, out: boolean, off = 0): Pt[] => (w === 'left' || w === 'right' ? steps(out ? -1.4 : -1.2, out ? 1.4 : 0.6, 0.45).map(v => [(w === 'left' ? -1 : 1) * (out ? HU + OUT + off : HU - IN - off), v]) : w === 'back' ? steps(-1, 1, 0.4).map(u => [u, out ? -HV - OUT - off : -HV + IN + off]) : steps(0.6, out ? 1.5 : 1.15, 0.45).map(u => [u, out ? HV + OUT + off : HV - IN - off]))
 /** What his words mean in the names of place.ts, which his picture has too. */
@@ -135,7 +135,7 @@ export class Spots {
     const was = had && pick([[had.u, had.v], ...this.#beside_([had.u, had.v])])
     if (was) return was
     const old = hisHeaps(s).filter(o => !o.in && !vesselOf(o) && joins(o) && (inside ? within(h, o.x, o.z) : Math.hypot(o.x - h.x, o.z - h.z) < AROUND) && ok(local(h, o.x, o.z)) && this.#same(k, joins)(o) && !doorAt(s.built, o.x, o.z) && !this.#atFire(o)).sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1))).map(o => this.#to(h, k, [o.x, o.z], '', o)).find(t => t)
-    const to = old ?? pick((kind && OUTSIDE.has(kind) && !inside ? [...along('right', true), ...along('left', true), ...along('back', true)] : WALLS.flatMap(w => along(w, false))).filter(([u, v]) => !this.#f.all.some(p => p.home === h.id && p.kind !== kind && Math.hypot(p.u - u, p.v - v) < 0.4)).sort((a, b) => Math.hypot(a[0] + 0.5, a[1] - HV) - Math.hypot(b[0] + 0.5, b[1] - HV))) ?? (inside ? this.#beside(h, k, inside, joins) : undefined)
+    const to = old ?? pick((kind && OUTSIDE.has(kind) && !inside ? [...along('right', true), ...along('left', true), ...along('back', true)] : WALLS.flatMap(w => along(w, false))).filter(([u, v]) => !this.#f.all.some(p => p.home === h.id && p.kind !== kind && Math.hypot(p.u - u, p.v - v) < 0.35)).sort((a, b) => Math.hypot(a[0] + 0.5, a[1] - HV) - Math.hypot(b[0] + 0.5, b[1] - HV))) ?? (inside ? this.#beside(h, k, inside, joins) : undefined)
     if (to) this.#used(h, k, to)
     return to
   }

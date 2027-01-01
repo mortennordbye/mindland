@@ -193,6 +193,14 @@ test('in the dark he lays a thing beside him also by a fire, and never walks for
   const a = at(t); a.to(3.5, 4); a.holds({ grass: 2 }); const run = a.w.toSpot.bind(a.w); a.w.toSpot = to => { const says = run(to); a.s.fires = [{ id: 'f9', x: to.stand[0] + 0.5, z: to.stand[1], until: a.w.now() + HOUR }]; return says }
   const { says } = await a.act('put_down', { what: 'long grass' }); assert.match(says, /^You walked /); assert.doesNotMatch(says, /beside you/)
 })
+test('each spot along a wall counts, also when a processor rounds another way', t => {
+  const a = at(t), find = () => a.w.making.tries.spots!.find('grass', { at: 'in', wall: 'left' } as never, undefined, () => false), counts = [0, 1e-9, -1e-9].map(off => {
+    clear(a); a.to(-0.5, 0); let n = 0
+    for (let to = find(); to && Math.abs(to.u + 1.4) < 0.01; to = find()) { a.pile(to.u, to.v * (1 - off) + off, { grass: 1 }); n++ }
+    return n
+  })
+  assert(counts[0]! >= 2 && counts.every(n => n === counts[0]), counts.join())
+})
 test('wet stuff does not go to the dry, and a heap that is full gets no more', async t => {
   const a = at(t), lays = async (k: string, n: number, wet = 0, input = {}) => { a.to(-0.5, 0); a.s.carry = {}; a.holds({ [k]: n }); a.s.carry = { [k]: { ...a.s.carry[k]!, wet } }; return (await a.act('put_down', { what: some(2, k).slice(2), ...input })).says }
   await lays('stick', 4); await lays('stick', 4, 0.9); assert.deepEqual(a.s.heaps.map(h => h.has.stick!.n), [4, 4]); assert(a.s.heaps.some(h => h.has.stick!.wet < 0.05))
