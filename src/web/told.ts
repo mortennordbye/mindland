@@ -15,8 +15,9 @@ import { design, done, homeAt, homesOf, HOT_ASH, leaksIn, roofed, vesselOf, type
 import { amountAt, counted, sourceOf, type Material } from '../shared/nature.ts'
 import { isOwn, joinWords } from '../shared/own.ts'
 import { COATS } from '../shared/pets.ts'
+import { howWet, isStack, overIt } from '../shared/stack.ts'
 import { isRing } from '../shared/stone.ts'
-import { hangsOn, inOn, inside } from '../shared/store.ts'
+import { hangsOn, inOn, inside, roomIn } from '../shared/store.ts'
 import type { Scene } from './found.ts'
 import { smallBushes } from './sight.ts'
 import { doing, named, partDone } from './words.ts'
@@ -37,7 +38,7 @@ const shown = (g: Goods, hung = false) => list(Object.entries(g).filter(([, b]) 
 /** The names that the world gives: plainName in shared/own.ts, a heap in trying.ts, and the first parts of a cart. They stay when he adds something else later. */
 const WORLDS = /^(weave|lump|heap|cone|mark|bundle) of |^axle$|^(pole with two|frame on) /
 /** Did he think of this name himself? */
-const invented = (b: Built) => (isOwn(b) || (b.what === 'figure' && !isRing(b))) && !WORLDS.test(b.name)
+const invented = (b: Built) => ((isOwn(b) && !isStack(b)) || (b.what === 'figure' && !isRing(b))) && !WORLDS.test(b.name)
 
 /** "It is a pile of 3 flat stones." */
 function figure(b: Built): string {
@@ -49,6 +50,11 @@ function since(born: number, b: Built): string {
   const day = dayNumber(born, b.at)
   return b.what === 'fish trap' && b.left <= 0 ? '' : `${b.left > 0 || ((isOwn(b) || isRing(b)) && dayNumber(born, b.at + 2 * HOUR) !== day) ? 'Begun' : 'Made'} on day ${day}. `
 }
+/** A wood stack: its cover, and how much wood lies in it and how dry that is. The cover says how worn it is, and without one the stack itself says it. */
+function stacked({ s }: Scene, b: Built, burns: string | false | undefined): Told {
+  const has = Object.entries(s.heaps.find(h => h.in === b.id)?.has ?? {}).filter(([, g]) => g.n > 0), full = has.reduce((n, [k, g]) => n + g.n * stuff(k).kg, 0) > roomIn(b) - 0.5, whole = b.left <= 0
+  return { name: big(b.name), sub: !whole ? 'He is making it' : 'He keeps his wood in it', lines: [burns, has.length ? `In it: ${list(has.map(([k, g]) => `${some(g.n, k)} (${howWet(g.wet)})`))}.${full ? ' It is full.' : ''}` : 'No wood lies in it now.', overIt(b), `Made of ${counts(stuffOf(b))}.`, `${since(s.born, b)}${whole ? (/^N/.test(overIt(b)) ? `${worn(b.wear)}.` : '') : `${big(partDone(done(b)))}.`}`.trim()].filter((t): t is string => !!t) }
+}
 function made(w: Scene, b: Built): Told {
   const { s, next } = w, day = dayNumber(s.born, b.at), parts = stuffOf(b), whole = b.left <= 0, of = counts(parts), lines: string[] = []
   const burns = s.burns?.some(o => o.of === b.id) && 'It burns.', kept = s.heaps.filter(h => h.in === b.id).map(h => shown(h.has, hangsOn(b))).filter(Boolean), lies = s.items.filter(i => i.on === b.id && i.id !== s.holding).map(i => i.name)
@@ -59,6 +65,7 @@ function made(w: Scene, b: Built): Told {
     add(burns, leaksIn(b) ? `${worn(b.wear)}. The weather has ${b.wear > 0.5 ? 'torn large holes in' : 'worn'} it, and the rain comes in here.` : whole ? `Whole. ${worn(b.wear)}.` : `${big(partDone(done(b)))}.`, of && whole ? `Made of ${of} on day ${day}.` : of && `In it until now: ${of}.`, ...holds, own && `He calls this ${h!.kind} ${own}.`)
     return { name: big(b.what === 'post' && b.side ? `${b.side} post` : b.what === 'frame' ? 'leaning sticks' : b.what === 'cover' ? 'cover on the sticks' : named(b)), sub: `A part of his ${h?.kind ?? 'house'}`, lines }
   }
+  if (isStack(b)) return stacked(w, b, burns)
   if (b.what === 'mailbox') return { name: 'Mailbox', sub: 'Letters to him come into it', lines: [`It stands here since day ${day}.`] }
   const beds = s.built.filter(o => !o.held && (o.what === 'bed' || (o.what === 'bed of leaves' && /^bed/.test(o.name)))), isBed = beds.includes(b), room = homeAt(s.built, b.x, b.z)
   const his = isBed && (beds.length === 1 || (s.activity.kind === 'sleep' && s.activity.on === b.id) || (!!room && roofed(room) && !beds.some(o => o !== b && homeAt(s.built, o.x, o.z))))
