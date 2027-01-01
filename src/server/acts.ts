@@ -18,6 +18,8 @@ import type { Memory } from './memory.ts'
 import { goesFor, INSIDE } from './mind-tools.ts'
 import { notHis } from './pace.ts'
 import { cleanName, cleanWords, cut } from './speech.ts'
+import { homeSpot, STAYS } from './spots.ts'
+import { said } from './then.ts'
 import { LOOK_AFTER, lookAfter } from './usual.ts'
 import { HEAD } from './talk.ts'
 import { eachOf, MOST_OPEN, MOST_STEPS, NO_ROOM_EACH, sayNext, type Wish } from './wishes.ts'
@@ -51,6 +53,8 @@ function lines(v: unknown, has: string[]): Stroke[] {
 /** He lays something on his fire or down at his home, and neither is here: see layDown(). */
 const GONE_HERE = /^There (is|are) no [^.]* here now\./ // this spot is empty, and more of it can grow some steps away
 const NOT_THERE = /^(There is no fire here|The fire burns some steps away|Your (shelter|house|posts?) (is|are) .* You still hold )/
+
+const STOPS_HIM = /^(Went behind|Fell asleep|Woke)/
 
 /** What he says about a plan. All of it is read before anything changes. */
 function planIn(input: Record<string, unknown>) {
@@ -103,6 +107,7 @@ export class Acts {
   async #near(name: string, input: Record<string, unknown>, free: () => void): Promise<[string, boolean, boolean]> {
     if (this.#isFind(name, input)) return this.near('pick_up', { ...input, thing: input.what, what: undefined }, free)
     if (name === 'rest' && grows('idle')) return this.#sits(input, free)
+    if (grows('order') && (name === 'put_down' || name === 'try')) { const went = await this.#toSpot(name, input, free); if (went) return went }
     const { world } = this.#o, s = world.state, doing = () => world.state.activity.kind, word = name === 'put_down' ? input.on : input.what ?? input.thing ?? input.target, looks = name === 'look_at', before = this.#before(name, input)
     if (before && 'far' in before) return [before.far, true, false]
     const had = new Set(s.events), { woke } = s, first: [string, boolean, boolean] = before ? [before.walks, true, true] : this.do(name, input), bed = name === 'sleep' && doing() === 'walk' // to his bed
@@ -112,9 +117,31 @@ export class Acts {
     free()
     while (doing() === 'walk' && !world.state.died) await world.clock.wait(250)
     const came = world.state.events.filter(e => !had.has(e)).map(e => e.text)
-    if (world.state.died || doing() !== 'idle' || world.state.woke !== woke || notHis(came).length || came.some(t => /^(Went behind|Fell asleep|Woke)/.test(t))) return [name === 'put_down' && !world.state.died ? `${went} ${world.making.tries.still(typeof input.what === 'string' ? input.what : '')}` : went, true, false]
+    if (world.state.died || doing() !== 'idle' || world.state.woke !== woke || notHis(came).length || came.some(t => STOPS_HIM.test(t))) return [name === 'put_down' && !world.state.died ? `${went} ${world.making.tries.still(typeof input.what === 'string' ? input.what : '')}` : went, true, false]
     const then = this.do(name, input)
     return [`${went} ${then[0]}`, then[1], then[2]]
+  }
+  /** With "order": what he lays down has a spot at his home, and it is some steps away. He goes there and lays it there, each kind in its turn. He hears where he went, and when he is stopped he still has it. undefined: it is no such act. */
+  async #toSpot(name: string, input: Record<string, unknown>, free: () => void): Promise<[string, boolean, boolean] | undefined> {
+    const { world } = this.#o, { tries } = world.making, word = (k: string) => said(input[k]), lays = name === 'put_down', keeps = lays || (typeof input.action === 'string' && /^(store|keep|bring|carry|save|leave|drop)\b/i.test(input.action) && !!word('on') && !!homeSpot(word('on')!)), own = lays && !word('on') && input[STAYS] !== true, idle = () => world.state.activity.kind === 'idle' && !world.state.died
+    if (!tries.spots || (world.state.afloat && !world.state.afloat.land) || !keeps) return
+    const kinds = lays && input.how_many === undefined ? tries.each(word('what'), word('on'), own) : undefined
+    if (kinds) {
+      const all: [string, boolean, boolean][] = []
+      for (const what of kinds) { all.push(await this.#near(name, { ...input, what }, free)); if (!idle() || tries.goes) break }
+      return [all.map(o => o[0]).join(' '), all.every(o => o[1]), all.some(o => o[2])]
+    }
+    const first = tries.walking(own, () => this.do(name, input)), to = tries.goes
+    if (!to) return first[2] || !first[1] ? first : undefined // it lies there, or it is as before
+    const beside = () => { tries.goes = undefined; return this.do(name, input) } // he named no spot, and no way goes to the one that he has: it lies where he stands
+    const had = new Set(world.state.events), { woke } = world.state, went = world.toSpot(to)
+    if (went === undefined || world.state.activity.kind !== 'walk') return to.free ? beside() : first
+    free()
+    while (world.state.activity.kind === 'walk' && !world.state.died) await world.clock.wait(250)
+    const came = world.state.events.filter(e => !had.has(e)).map(e => e.text)
+    if (!idle() || world.state.woke !== woke || notHis(came).length || came.some(t => STOPS_HIM.test(t))) { tries.goes = to; return [world.state.died ? went : `${went} ${tries.still(word('what') ?? '')}`.trim(), true, false] }
+    const then = tries.walking(own, () => this.do(name, input), to), last = tries.goes && to.free ? beside() : then
+    return [`${went} ${last[0]}`, last[1], last[2]]
   }
   /** With "idle": what he does while he sits is done for real when the world has that act, and then he sits down. When the world does not know it, or it cannot be here, only his paws know it, and he hears nothing of that. */
   async #sits(input: Record<string, unknown>, free: () => void): Promise<[string, boolean, boolean]> {

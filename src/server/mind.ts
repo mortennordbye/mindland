@@ -38,6 +38,7 @@ import { animalsIn, spokeTo } from './spoke.ts'
 import { cut, saidLine, SPEAKS, whole, type Speech } from './speech.ts'
 import { dayGone, dreamCost, gapAfter, LEFT, notHis, STOPPED, stopsChain, type Last } from './pace.ts'
 import { HEAD, lastWords, outcomes, TalkFile, type Held, type LastWords } from './talk.ts'
+import { STAYS, staysHere } from './spots.ts'
 import { BEFORE, beforeIn, listIn, REST, THEN, TOMORROW } from './then.ts'
 import { unsaved } from './keep.ts'
 import { LOOK_AFTER } from './usual.ts'
@@ -833,7 +834,7 @@ export class Mind {
       if (usual) free()
       if (brings) { tell(i, HALF_WAY, false); this.#save() } // it takes an hour, and after a restart in the middle he does not read that he did not begin
       world.grown.by('better', p => p.begins())
-      const [content, ok, worked] = slept ? ['You fell asleep before you did it.', false, false] as const : brings ? await this.#acts.bring(actIn(c.input)) : usual ? await this.#acts.after(actIn(c.input)) : quick ? await this.#acts.near(c.name, c.name === 'sleep' ? c.input as Record<string, unknown> : actIn(c.input), free) : this.#acts.do(c.name, actIn(c.input)), from = world.now()
+      const [content, ok, worked] = slept ? ['You fell asleep before you did it.', false, false] as const : brings ? await this.#acts.bring(actIn(c.input)) : usual ? await this.#acts.after(actIn(c.input)) : quick ? await this.#acts.near(c.name, c.name === 'sleep' ? c.input as Record<string, unknown> : { ...actIn(c.input), ...(c.name === 'put_down' && grows('order') && staysHere(calls, i, on => world.making.tries.isHome(on)) && { [STAYS]: true }) }, free) : this.#acts.do(c.name, actIn(c.input)), from = world.now()
       if (over()) return
       const { ties } = world.grown, a = world.state.activity, move = { name: c.name, input: actIn(c.input), ...(a !== body && a.kind === 'gather' && { n: a.many }) }
       if (!slept && !usual) ties?.did(move, ok && worked, from, world.state)

@@ -201,6 +201,19 @@ export function walkable(built: Built[]): Grid {
 }
 const keyFor = once(built => built.map(b => (b.held || !(b.what === 'bridge' ? b.left <= 0 : boxes(b).length) ? '' : `${b.what}${b.side ?? ''}${b.x.toFixed(2)},${b.z.toFixed(2)},${b.turn.toFixed(2)}`)).join('|'))
 
+// ---- what stays free, only with "order"
+
+const WAY = { left: -1.3, right: 0.3, in: 1, out: 2.6 }, ROUND_FIRE = 1.1, ROUND_BED = 0.3 // metres: the way through the opening of his house, from the front wall to both sides
+/** Nothing is laid or set here by itself: on the way to the door of his house, round a fire or its ash, and on his bed. r: so much room the thing needs. may: what belongs there all the same, such as wood at the fire. */
+export function keptFree(s: { built: Built[]; fires?: readonly Pick<Fire, 'x' | 'z'>[] }, x: number, z: number, r = 0, may: { fire?: boolean; bed?: boolean } = {}): 'door' | 'fire' | 'bed' | undefined {
+  if (!grows('order')) return
+  if (doorAt(s.built, x, z, r)) return 'door'
+  if (!may.fire && s.fires?.some(f => Math.hypot(f.x - x, f.z - z) < ROUND_FIRE + r)) return 'fire'
+  return !may.bed && s.built.some(b => (b.what === 'bed' || b.what === 'bed of leaves') && !b.held && distanceTo(b, x, z) < ROUND_BED + r) ? 'bed' : undefined
+}
+/** The house on whose way to the door this is. */
+export const doorAt = (built: Built[], x: number, z: number, r = 0): Home | undefined => homesOf(built).find(h => { if (h.kind !== 'house' || !roofed(h)) return false; const [u, v] = local(h, x, z); return u > WAY.left - r && u < WAY.right + r && v > HV - WAY.in - r && v < HV + WAY.out + r })
+
 const isReached = (seen: ReturnType<typeof reachedFrom>, g: Grid, x: number, z: number, near = 0.5) => { const c = nearestFree(x, z, g, undefined, 8); if (!c) return false; const [a, b] = cellPt(c); return Math.hypot(a - x, b - z) < near && seen(c) }
 export const treeNear = (x: number, z: number, more = 1.5) => treesNear(x, z, 4).find(t => Math.hypot(t.x - x, t.z - z) < t.trunk + more)
 /** Where he stands to use a thing. */

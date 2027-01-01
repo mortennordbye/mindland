@@ -5,12 +5,14 @@
 import type Anthropic from '@anthropic-ai/sdk'
 import { groupIn, list, parse, plainOf, some, stuff } from '../shared/craft.ts'
 import { homesOf, type Heap } from '../shared/made.ts'
+import { grows } from '../shared/grow.ts'
 import { isLight } from '../shared/seasons.ts'
 import { hangsOn } from '../shared/store.ts'
 import { isTrap } from './belly.ts'
 import { between } from './knack.ts'
 import { BESIDE } from './paws.ts'
 import { mayTake, reasonIn } from './reasons.ts'
+import { STAYS } from './spots.ts'
 import { given, said } from './then.ts'
 import type { World } from './world.ts'
 
@@ -103,7 +105,7 @@ export async function bring(world: World, near: Near, input: Record<string, unkn
     for (const w of holds) {
       const was = has(w.k), held = new Map(wants.map(o => [o, has(o.k)]))
       if (!was || w.n <= 0) continue
-      const [says] = await near('put_down', { what: plainOf(w.k), how_many: Math.min(w.n, was), ...((tries.isHome(bare) || basket) && { on: bare }), ...(why && { for: why }) }, free)
+      const [says] = await near('put_down', { what: plainOf(w.k), how_many: Math.min(w.n, was), ...((tries.isHome(bare) || basket) && { on: bare }), ...(why && { for: why }), ...(grows('order') && { [STAYS]: true }) }, free)
       // A basket takes along what lies in it, and that is there then too.
       const n = was - has(w.k); for (const o of wants) { const m = held.get(o)! - has(o.k); if (m > 0) { laid[o.k] = (laid[o.k] ?? 0) + m; o.n -= m } }
       if (!n) { w.why = says; w.tries = TRIES }

@@ -16,6 +16,7 @@ import { Virtual } from '../tools/virtual.ts'
 
 /** With what is in HIS, these are the switches of his life now. */
 const LIVE = 'turns,interest,home,better,stone,restless,cup'
+const ORDER = `${LIVE},rows,voice,knack,evening,order`
 type Life = ReturnType<typeof his>
 /** Open ground that is free, with no loose sticks near. */
 const OPEN = spot(12, 1, 2.2), one = (n: number, wet = 0) => ({ n, old: 0, wet }), goods = (h: Have) => Object.fromEntries(Object.entries(h).map(([k, n]) => [k, one(n)]))
@@ -62,6 +63,15 @@ for (const [name, set, what, on, hears, sees] of PLACES) test(`the answer and th
   // After a new start he does not know any more who laid it there, and it lies where it lay.
   l.w.save(); const dir = mkdtempSync(join(tmpdir(), 'ai-two-looks-')); cpSync(l.dir, dir, { recursive: true })
   const clock = new Virtual(l.w.now()), w = new World(dir, clock.now, clock); t.after(() => { w.stop(); rmSync(dir, { recursive: true, force: true }) }); assert.match(seen({ w }, WORD[what]!), sees)
+})
+
+test('with "order" the answer and the next look name the same place, in the words of his home', async t => {
+  for (const [name, set, what, on] of PLACES) {
+    const l = his(t, DRY, ORDER); l.stand(OPEN); set(l); l.holds({ [what]: 2 }); l.well()
+    const { says } = await l.act('put_down', { what: WORD[what], on }), line = seen(l, WORD[what]!), is = / (?:lie|hang) on (?:the|your) (.+?) now\b/.exec(says)?.[1]?.replace(' beside you', '')
+    if (is && !/^(flat stones that|only the frame)/.test(name)) assert(line.startsWith(`On the ${is}`), `${name}: ${says} | ${line}`)
+    if (/shelter$|house/.test(name) && !name.startsWith('only')) assert.match(line, /^On the (floor|ground) .*(shelter|wall|house).* \(/, name)
+  }
 })
 
 test('what lies on the ash is a heap of its own: more on the ground does not join it, and all on the ash burns', async t => {
