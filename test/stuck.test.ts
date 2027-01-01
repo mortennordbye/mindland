@@ -8,14 +8,14 @@ import { Purse } from '../src/server/cost.ts'
 import { Journal } from '../src/server/journal.ts'
 import { Memory } from '../src/server/memory.ts'
 import { Mind } from '../src/server/mind.ts'
-import { Rounds } from '../src/server/rounds.ts'
+import { changes, Rounds } from '../src/server/rounds.ts'
 import { Wishes } from '../src/server/wishes.ts'
 import { DAY, HOUR } from '../src/shared/clock.ts'
 import type { FormName } from '../src/shared/craft.ts'
 import { outOf } from '../src/shared/made.ts'
 import { setGrow } from '../src/shared/grow.ts'
 
-const LAMP = 'The heavy bars hang up high under my roof', GARDEN = 'To have a small garden with carrots', AS_BEFORE = /You have worked for this again and again, and it is as it was before: The heavy bars hang up high under my roof\./
+const LAMP = 'The heavy bars hang up high under my roof', GARDEN = 'To have a small garden with carrots', SAME = /You have worked for it again and again, and nothing about it is different\./, AS_BEFORE = new RegExp(`You want this: ${'The heavy bars hang up high under my roof'}\\. ${SAME.source}`)
 type Act = [name: string, input: Record<string, unknown>]
 /** His real thoughts with these acts in them, one after the other. */
 function life(t: TestContext) {
@@ -56,7 +56,7 @@ test('the bars go up and down and the rope round the beam: he hears that it is a
   assert(told.length >= 1 && told.length <= 2, `${told.length} times`); for (const x of told) assert.doesNotMatch(AS_BEFORE.exec(x)![0], /\d|should|must|try/)
   // His own word brings it not back, and what he reads then is true.
   await a.think(['change_wish', { number: a.up.id, work_on: true }]); await a.think()
-  assert.equal(a.front(), a.garden.id); assert.match(a.read.at(-1)!, AS_BEFORE); assert.doesNotMatch(a.read.at(-1)!, /What you work on now is wish 1\b/)
+  assert.equal(a.front(), a.garden.id); assert.match(a.read.at(-1)!, SAME); assert.doesNotMatch(a.read.at(-1)!, /What you work on now is wish 1\b/)
   await a.think(['change_wish', { number: a.up.id, steps: ['Stand on a stone and lift the heavy bars'] }]); await a.think()
   assert.equal(a.front(), a.garden.id); assert.doesNotMatch(a.read.at(-1)!, /it is what you work on/)
 })
@@ -103,6 +103,38 @@ test('what an act left behind: a line made anew is no more work, and a place tha
 test('it is saved, other words for another thing begin anew, and without the switch nothing is counted', t => {
   const a = barsOf(t); for (let i = 0; i < 9; i++) a.wishes.asBefore(a.up)
   const again = new Wishes(a.dir), w = again.find(a.up.id)!; assert(again.stuck(w)); again.change(w, 'The heavy bars hang high up under my roof', undefined, a.w.now(), DRY); assert(again.stuck(w)); again.change(w, 'To swim to the island', undefined, a.w.now(), DRY); assert(!again.stuck(w))
-  assert.match(a.wishes.went(a.up, a.w.now(), 0), /You did something for it again and again, and it is as it was before\./)
+  assert.match(a.wishes.went(a.up, a.w.now(), 0), SAME)
   setGrow([]); a.wishes.asBefore(a.garden); assert.equal(a.garden.still, undefined); assert.equal(a.wishes.stuck(a.up), false)
+})
+
+test('what is eaten or burned and then brought again is new each time: fish for the dog, herbs on the rack, fish of each morning, wood for the fire', () => {
+  for (const [kind, n, every] of [['fish', 1, 4], ['herbs', 3, 4], ['fish', 2, 24], ['stick', 6, 3]] as const) {
+    const r = new Rounds(), has = { [kind]: { n, old: 0, wet: 0 } }, look = (carry: object, heaps: object[], h: number) => r.left({ carry, heaps, built: [] } as never, h * HOUR)
+    for (let i = 0; i < 9; i++) { look({}, [], i * every); look(has, [], i * every + 0.1); assert.equal(look({}, [{ id: 'h', x: 1, z: 1, has }], i * every + 0.2).again, false, `${kind} ${i}`) }
+  }
+})
+
+test('a fire that burns is different for a wish about a fire', () => {
+  const none = { built: [], more: [], again: false, sure: true }
+  assert.equal(changes('A fire burns in my home', none, ['Made a fire'], '2 sticks 2 grass rub a flame'), true); assert.equal(changes('To swim to the island', none, ['Made a fire'], 'a flame'), false)
+})
+
+test('the same wish in other words is still the one that stands still, and another wish is not', t => {
+  const a = barsOf(t); for (let i = 0; i < 8; i++) a.wishes.asBefore(a.up)
+  const add = (text: string) => a.wishes.add(text, '', a.w.now(), DRY)!
+  for (const text of ['A rope and stones for a swing', 'The roof is whole and dry', 'To tie up my boat']) { const w = add(text); assert(!a.wishes.stuck(w), text); a.wishes.end(w, 'dropped', a.w.now()) }
+  assert(a.wishes.stuck(add('The bars tied up there at last'))); a.wishes.end(a.up, 'done', a.w.now()); assert(a.wishes.stuck(add('The heavy bars are up under the roof')))
+})
+
+test('no wish has an open step: one whose steps are all done leads, and he reads that they are done', async t => {
+  const a = barsOf(t), { wishes } = a; wishes.stepsDone(a.garden, [1], { lived: a.w.now() }); for (let i = 0; i < 8; i++) wishes.asBefore(a.up)
+  await a.think(); assert.equal(a.front(), a.garden.id); let last = ''
+  for (let i = 0; i < 4 && !/all over|each step/.test(last.split('\n').at(-1)!); i++) { await a.think(); last = a.read.at(-1)! }
+  assert.match(last.split('\n').at(-1)!, /^You (work on|want) this( too)?: To have a small garden with carrots\. You called each step of your plan for it done\.$/)
+  wishes.plan(a.garden, [{ text: 'Dig a bed for the carrots' }], false, a.w.now()); await a.think(); assert.equal(a.front(), a.garden.id)
+})
+
+test('after a new start what he has again is not more than ever, and a wish that stands still stays so', () => {
+  const r = new Rounds(), look = (n: number, h: number) => r.left({ carry: { rope: { n, old: 0, wet: 0 } }, heaps: [], built: [] } as never, h * HOUR)
+  look(1, 0); assert.equal(changes('A rope over the beam', look(2, 1), [], ''), false); assert.equal(changes('A rope over the beam', look(3, 30), [], ''), true)
 })

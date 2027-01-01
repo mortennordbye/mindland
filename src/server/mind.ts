@@ -812,7 +812,7 @@ export class Mind {
     let worn = false // he leaves what he still wanted to do before he lies down
     let quiet = '' // the call whose rest he heard of already
     const since = this.#rounds.left(world.state, world.now()) // what others, the weather and his body alone did since his last act is not of this thought
-    for (const o of this.#o.memory.wishes.open) if (this.#o.memory.wishes.stuck(o) && changes(o.text, since, [])) this.#o.memory.wishes.different(o)
+    for (const o of this.#o.memory.wishes.open) if (this.#o.memory.wishes.stuck(o) && changes(o.text, since, [], '')) this.#o.memory.wishes.different(o)
     for (const [i, c] of calls.entries()) {
       if (over()) return
       const slept = world.state.activity.kind === 'sleep' // his body was faster than his mind
