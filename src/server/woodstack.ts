@@ -5,6 +5,7 @@
 import { list, parse, plainOf, some, stuff, stuffIn, type Action, type Have } from '../shared/craft.ts'
 import type { Pt } from '../shared/land.ts'
 import { alongWalls, distanceTo, homeAt, homesOf, placeFor, roofed, vesselOf, type Batch, type Built, type Goods, type Heap, type Home } from '../shared/made.ts'
+import { theOwn } from '../shared/own.ts'
 import { isStack, isWood, coverIn, covers, overIt, STACK, ties } from '../shared/stack.ts'
 import type { Then } from '../shared/state.ts'
 import { AT_HOME, joined, roomIn } from '../shared/store.ts'
@@ -228,7 +229,7 @@ export class Woodstack {
     const n = sum(parts), next: Built = { ...b, how: 'tie', wear: 0, mix: { body: { ...b.mix.body!, n, has: n, need: n, parts } } }
     this.#moves(b, wood, this.#free(b))
     p.body.face([b.x, b.z])
-    p.do(act, 0.3 + 0.03 * sum(cover), { own: next, event: `Changed the ${b.name}`, skill: 'crafting', much: 0.03 })
+    p.do(act, 0.3 + 0.03 * sum(cover), { own: next, event: `Changed ${theOwn(b.name)}`, skill: 'crafting', much: 0.03 })
     return `You laid the ${names} over the ${b.name}${over ? `, where the old ${plainOf(over.of)} ${b.wear > 0.25 ? 'had holes' : 'was thin'}` : ''}. ${overIt(next)}`
   }
   /** "Go on with the wood stack": its cover again, out of what he has. */
