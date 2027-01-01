@@ -1034,6 +1034,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "With the switch \"wise\" the dream also gets what his days have shown, and can make one rule of it in his own words. The rules stand in the first text of each thought, at most twelve, and they change only at night, so the cache holds in the day.",
     "With \"wise\" it can also leave at most three short things for the day, and when he has come further one for after that, and one for before the cold time. He reads them once when he wakes, and again only when a conversation starts again. Pain, fear or an illness hides them until it is over. The next night takes them away.",
     "With the switch \"evening\" the act of sleeping has two places more: what he still does before he lies down, one act after the other, and the one piece of work that he goes at tomorrow. An act that does not work does not keep him from sleeping, and one that finds him too tired is left. The work of tomorrow stands in day.json, in his own words, and nowhere else. In the morning he hears it once, with what he knows of what it needs. What the dream leaves for the day then says that it came in the night, and nothing in it says the same again.",
+    "With the switch \"order\" the dream also hears how his place is, when his house has a roof: what lies and stands by each wall, in the doorway, by the fire and round the house, and where nothing is. These are facts, without a number and without a word about what is good. The answer has a place for how he wants it: at most three things, and where each belongs. It can be empty. Nothing reads it yet. It is there to be tried with his real model.",
     "With \"evening\" he also hears, from dusk on, which tools and what dry stuff of his lie under the open sky, once for the same things and only when he has a roof. When he sits by a fire that burns in the evening and nothing presses, one thing of the day comes back to him: an animal, a find or what went wrong, and not his work. The window shows the work of tomorrow under what comes next.",
     "When he reads that list again in the day, what he did since then is gone from it. When he did a part of one thing, that stands behind it, as \"Since then you gathered a log\". It counts only deeds that leave a plain word, such as a fire, a fish that he cooked or a thing that he fetched. More than one of a thing, a number, a certain one of his own, or a part of a house is never sure. In doubt the thing stays. The next dream reads the whole list.",
     "With \"sense\" an old memory comes only at a start, for a voice, for pain that makes him afraid, or for a place or a kind of thing that is new to him in this conversation.",
@@ -1050,6 +1051,7 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
    "files": [
     "src/server/mind.ts",
     "src/server/dreams.ts",
+    "src/server/place.ts",
     "src/server/today.ts",
     "src/server/night.ts",
     "src/server/daylist.ts",
@@ -2236,13 +2238,15 @@ figure{margin:14px 0 0}figure img{display:block;max-width:100%;max-height:560px;
     "It takes only moments by day in which nobody speaks, his body needs nothing, he is not bored already, and at least two days are behind him. What he did then never decides if a moment is taken. Two moments of one life are at least an hour of his day apart, and a copy of a life counts once.",
     "It builds the request as his mind sent it, with what he knows today. The log keeps no pictures, so both requests go without them. The second one differs only in how he feels: the plain line about feeling good goes, and the lines of being bored come.",
     "Both are asked one after the other, and chance says which one is first. It starts a pair only when the money is enough for the worst of both. Without a limit in dollars it sends nothing, and says how many moments there are and what they would cost.",
-    "It counts the first thing that he does in each answer, with the range in which the true share can lie, and how much more often he tries when he is bored."
+    "It counts the first thing that he does in each answer, with the range in which the true share can lie, and how much more often he tries when he is bored.",
+    "tools/night-place.ts asks about \"order\". It takes his real nights with a house from his log, and the state of his world from the record of that day. Each night is asked as it was, and with how his place is and the place for how he wants it. It checks first that both have the words of the log and differ in nothing else. It asks in batches at half the price, and all runs into one folder together never spend more than 95 cents. It only reads his data, and his words stay outside of the repository."
    ],
    "to": {
     "drive": "shows if the words of boredom make him try more"
    },
    "files": [
-    "tools/probe.ts"
+    "tools/probe.ts",
+    "tools/night-place.ts"
    ],
    "state": "work"
   },
