@@ -4,7 +4,7 @@
  */
 import { BIRDS, hogAt } from '../shared/animals.ts'
 import { fresh } from '../shared/belongings.ts'
-import { dayNumber } from '../shared/clock.ts'
+import { dayNumber, HOUR } from '../shared/clock.ts'
 import { stateOf } from '../shared/clothes.ts'
 import { list, partsOf, some, stuff, type Have } from '../shared/craft.ts'
 import { isYoung } from '../shared/felled.ts'
@@ -13,7 +13,7 @@ import { bushName, newBushesNear, treeName } from '../shared/grove.ts'
 import { felledAt, rocksNear, treesNear } from '../shared/land.ts'
 import { design, done, homeAt, homesOf, HOT_ASH, leaksIn, roofed, vesselOf, type Built, type Goods } from '../shared/made.ts'
 import { amountAt, counted, sourceOf, type Material } from '../shared/nature.ts'
-import { isOwn, joinWords, partsIn, plainName } from '../shared/own.ts'
+import { isOwn, joinWords } from '../shared/own.ts'
 import { COATS } from '../shared/pets.ts'
 import { isRing } from '../shared/stone.ts'
 import { hangsOn, inOn, inside } from '../shared/store.ts'
@@ -34,13 +34,20 @@ const stuffOf = (b: Built): Have => { const all: Have = {}; for (const m of Obje
 /** The heavy ones first: poles, then rope, then grass. */
 const counts = (h: Have) => list(Object.entries(h).sort(([a], [b]) => stuff(b).kg - stuff(a).kg).map(([k, n]) => some(n, k)))
 const shown = (g: Goods, hung = false) => list(Object.entries(g).filter(([, b]) => b.n > 0).map(([k, b]) => { const how = fresh(b, k, hung); return some(b.n, k) + (how ? ` (${how})` : '') }))
-/** Did he think of this name himself? The world names the rest: a heap of stones, a bundle of grass, a ring of stones. */
-const invented = (b: Built) => (isOwn(b) ? b.name !== plainName(b.how ?? 'tie', partsIn(b)) : b.what === 'figure' && !isRing(b) && !/^heap of /.test(b.name))
+/** The names that the world gives: plainName in shared/own.ts, a heap in trying.ts, and the first parts of a cart. They stay when he adds something else later. */
+const WORLDS = /^(weave|lump|heap|cone|mark|bundle) of |^axle$|^(pole with two|frame on) /
+/** Did he think of this name himself? */
+const invented = (b: Built) => (isOwn(b) || (b.what === 'figure' && !isRing(b))) && !WORLDS.test(b.name)
 
 /** "It is a pile of 3 flat stones." */
 function figure(b: Built): string {
   const parts = stuffOf(b), all = Object.values(parts).reduce((a, n) => a + n, 0), hard = Object.keys(parts).some(k => stuff(k).hard || (stuff(k).sticky ?? 0) > 0.5)
   return !all ? '' : isRing(b) ? `It is a ring of ${counts(parts)}.` : hard ? `It is a pile of ${counts(parts)}.` : `It is ${counts(parts)}, put up against each other.`
+}
+/** The day of a thing. "at" is the end of the work for what has a form, and the start for what is his own idea: that takes up to two hours, so late in the evening only its start is sure. A fish trap has no day, because its "at" is the last look for a fish. */
+function since(born: number, b: Built): string {
+  const day = dayNumber(born, b.at)
+  return b.what === 'fish trap' && b.left <= 0 ? '' : `${b.left > 0 || ((isOwn(b) || isRing(b)) && dayNumber(born, b.at + 2 * HOUR) !== day) ? 'Begun' : 'Made'} on day ${day}. `
 }
 function made(w: Scene, b: Built): Told {
   const { s, next } = w, day = dayNumber(s.born, b.at), parts = stuffOf(b), whole = b.left <= 0, of = counts(parts), lines: string[] = []
@@ -61,7 +68,7 @@ function made(w: Scene, b: Built): Told {
     const i = s.built.filter(o => o.what === 'garden bed').indexOf(b), rows = next?.farm ? next.farm.beds.find(o => o.bed === b.id)?.rows.map(r => r?.crop) : s.rows.slice(i * 3, i * 3 + 3).map(r => r && (r.what ?? 'some plants')), all = [...new Set((rows ?? []).filter(r => !!r))] as string[]
     add(all.length ? `${big(list(all))} grow in it.` : 'Nothing grows in it now.')
   }
-  add(whole ? `Made on day ${day}. ${worn(b.wear)}.` : `Begun on day ${day}. ${big(partDone(done(b)))}.`)
+  add(`${since(s.born, b)}${whole ? worn(b.wear) : big(partDone(done(b)))}.`)
   return { name: big(b.name), sub: invented(b) ? GAVE : his ? 'He sleeps here' : isBed ? 'A bed that he made' : 'He made it', lines }
 }
 
@@ -106,7 +113,7 @@ export function tell(w: Scene, of: string): Told | undefined {
     case 'items': {
       const i = s.items.find(i => i.id === id); if (!i || i.id === s.holding) return
       const on = s.built.find(b => b.id === i.on), day = i.came && dayNumber(s.born, i.came)
-      return { name: big(i.name), sub: i.mine ? 'A thing that he found' : 'He has not picked it up yet', lines: [day ? `It came here on day ${day}${i.mine ? ', and he keeps it' : ''}.` : '', on ? `It lies ${into(on) ? 'in' : 'on'} the ${on.name}.` : ''].filter(Boolean) }
+      return { name: big(i.name), sub: i.mine ? 'A thing that he found' : i.came ? 'He has not picked it up yet' : 'A small thing' /* of the first land: nobody wrote down if he had it */, lines: [day ? `It came here on day ${day}${i.mine ? ', and he keeps it' : ''}.` : '', on ? `It lies ${into(on) ? 'in' : 'on'} the ${on.name}.` : ''].filter(Boolean) }
     }
     case 'heaps': {
       const h = s.heaps.find(h => h.id === id), all = h && Object.values(h.has).some(g => g.n > 0) ? Object.keys(h.has).filter(k => h.has[k]!.n > 0) : []; if (!h || !all.length) return

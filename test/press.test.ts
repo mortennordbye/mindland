@@ -15,7 +15,7 @@ import * as THREE from 'three'
 import { Virtual } from '../tools/virtual.ts'
 import { found, JOINTS, stillAt, type Found, type Scene } from '../src/web/found.ts'
 import type { V3 } from '../src/web/pick.ts'
-import { placeOf } from '../src/web/press.ts'
+import { openPress, placeOf } from '../src/web/press.ts'
 import { Gait } from '../src/web/gait.ts'
 import { readAnimal } from '../src/web/animals.ts'
 import { Raccoon } from '../src/web/raccoon.ts'
@@ -159,4 +159,33 @@ test('a cat and a dog are found at the head and at the back, also when they lie 
     for (const name of ['pelvis', 'head']) for (const a of SIDES) { const to = bone(name), f = found(here, look([to[0] + Math.sin(a) * 2, to[1] + 1, to[2] + Math.cos(a) * 2], to)); if (f?.of !== `pet:${kind}.1`) miss.push(`${kind} ${does} ${name} ${a.toFixed(1)}: ${f?.of}`) }
   }
   assert.deepEqual(miss, [])
+})
+
+test('the card says only what is sure: no day for a fish trap, and no word on a thing of the first land', t => {
+  const { w, s, scene } = life(t), p = at(-3, -4, 1.2), words = (b: Built) => tell(scene(), `built:${b.id}`)!.lines.join(' ')
+  const trap = thing(w, 'fish trap', { ...p, turn: 0 }, { at: NOW - HOUR }); assert.doesNotMatch(words(trap), /day/); assert.match(words(trap), /As good as new/)
+  const own = (at: number) => words(made(w, 'own', p, { how: 'tie', name: 'kite', mix: mix('pole', 2), at })), midnight = s.born - ((s.born - Date.UTC(2027, 0, 1)) % DAY) + 3 * DAY
+  const days = Array.from({ length: 48 }, (_, i) => own(midnight + (i * HOUR) / 2)), begun = days.filter(t => /Begun on day/.test(t)).length
+  assert(begun >= 3 && begun <= 9 && days.every(t => /(Begun|Made) on day \d+\./.test(t)), `${begun}`)
+  s.items = [{ id: 'cone', name: 'pine cone', x: 0, z: 0 }]; assert.equal(tell(scene(), 'items:cone')!.sub, 'A small thing')
+})
+
+test('a name that the world gave stays one when he adds other things', t => {
+  const { w, scene } = life(t), p = at(-3, -4, 1.2), sub = (b: Built) => tell(scene(), `built:${b.id}`)!.sub
+  for (const how of ['weave', 'press', 'stack', 'lean', 'dig', 'tie'] as const) assert.notEqual(sub(made(w, 'own', p, { how, name: plainName(how, { stick: 4 }), mix: mix('pole', 9, { pole: 5, stick: 4 }) })), 'He gave it this name', how)
+  for (const name of ['bundle of sticks', 'axle', 'pole with two round slices']) assert.notEqual(sub(made(w, 'own', p, { how: 'tie', name, mix: mix('pole', 2) })), 'He gave it this name', name)
+  assert.equal(sub(made(w, 'own', p, { how: 'tie', name: 'wind catcher', mix: mix('pole', 2) })), 'He gave it this name')
+})
+
+test('a press works again after a menu or another window kept the end of the one before', () => {
+  const page = new EventTarget(), canvas = new EventTarget(), g = globalThis as Record<string, unknown>, had = { add: g.addEventListener, doc: g.document }
+  g.addEventListener = page.addEventListener.bind(page); g.document = { pointerLockElement: null }
+  try {
+    let looks = 0; openPress({ canvas: canvas as HTMLCanvasElement, ray: () => ({ from: [0, 0, 0], way: [0, 0, 1] }), screen: () => null, off: () => false, shown: () => { looks++; return undefined } })
+    const say = (to: EventTarget, type: string, pointerId = 1, button = 0) => to.dispatchEvent(Object.assign(new Event(type), { pointerId, button, clientX: 5, clientY: 5 })), press = (id = 1) => { say(canvas, 'pointerdown', id); say(page, 'pointerup', id) }
+    press(); assert.equal(looks, 1)
+    say(canvas, 'pointerdown', 1, 2); press(); assert.equal(looks, 2, 'the menu of the right button')
+    say(canvas, 'pointerdown', 7); say(page, 'blur'); press(); assert.equal(looks, 3, 'another window')
+    say(canvas, 'pointerdown', 2); press(3); assert.equal(looks, 3, 'two fingers are no press')
+  } finally { g.addEventListener = had.add; g.document = had.doc }
 })

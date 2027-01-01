@@ -33,7 +33,8 @@ const SHORT = 600, STILL = 5, MARK = 17 // ms and pixels: a longer or a moving p
 export type Window = { canvas: HTMLCanvasElement; ray(x: number, y: number): Look; screen(p: V3): [number, number] | null; shown(): Scene | undefined; off(): boolean }
 export function openPress(w: Window): { /** Once for each picture. It costs nothing while no card is open. */ tick(): void; /** Does the press that ends now belong to a thing or to the card? */ takes(): boolean } {
   let open: { at: Found; words: string; card: HTMLElement; mark: HTMLElement; size: { w: number; h: number }; back: Element | null; timer: ReturnType<typeof setInterval>; put?: { x: number; y: number }; boxes: Rect[] } | undefined
-  let down: { x: number; y: number; id: number; at: number } | undefined, fingers = 0
+  let down: { x: number; y: number; id: number; at: number } | undefined
+  const fingers = new Set<number>() // by number, because the menu of the right button can keep the end of a press to itself
 
   const close = () => {
     if (!open) return
@@ -43,7 +44,7 @@ export function openPress(w: Window): { /** Once for each picture. It costs noth
   }
   const write = (card: HTMLElement, t: Told) => { // only text: his own words are never read as markup
     card.querySelectorAll('h2, small, p').forEach(e => e.remove())
-    card.append(el('h2', { id: 'press-name', textContent: t.name }), ...(t.sub ? [el('small', { textContent: t.sub })] : []), ...t.lines.map(textContent => el('p', { textContent })))
+    card.append(el('h2', { id: 'press-name', dir: 'auto', textContent: t.name }), ...(t.sub ? [el('small', { dir: 'auto', textContent: t.sub })] : []), ...t.lines.map(textContent => el('p', { dir: 'auto', textContent })))
   }
   /** What stands there is looked up again: it can have moved, changed or gone. */
   const look = () => {
@@ -84,9 +85,9 @@ export function openPress(w: Window): { /** Once for each picture. It costs noth
 
   const hitOf = (x: number, y: number): Found | undefined => { const s = w.shown(), at = s && found(s, w.ray(x, y)); return at && tell(s, at.of) ? at : undefined }
   const isPress = (e: { clientX: number; clientY: number; timeStamp: number }) => !!down && Math.hypot(e.clientX - down.x, e.clientY - down.y) <= STILL && e.timeStamp - down.at < SHORT
-  w.canvas.addEventListener('pointerdown', e => { fingers++; down = e.button === 0 && fingers === 1 && document.pointerLockElement !== w.canvas ? { x: e.clientX, y: e.clientY, id: e.pointerId, at: e.timeStamp } : undefined })
+  w.canvas.addEventListener('pointerdown', e => { fingers.add(e.pointerId); down = e.button === 0 && fingers.size === 1 && document.pointerLockElement !== w.canvas ? { x: e.clientX, y: e.clientY, id: e.pointerId, at: e.timeStamp } : undefined })
   addEventListener('pointerup', e => { // before the window of the flying mode, which asks takes()
-    fingers = Math.max(0, fingers - 1)
+    fingers.delete(e.pointerId)
     if (!down || down.id !== e.pointerId) return
     if (!isPress(e) || w.off()) { down = undefined; return }
     const had = !!open, hit = hitOf(down.x, down.y)
@@ -94,7 +95,7 @@ export function openPress(w: Window): { /** Once for each picture. It costs noth
     setTimeout(() => { took = false })
     if (hit) show(hit); else close()
   }, true)
-  addEventListener('pointercancel', () => { down = undefined; fingers = 0 })
+  for (const end of ['pointercancel', 'blur']) addEventListener(end, () => { down = undefined; fingers.clear() })
   let took = false
   // One press closes one thing, and the card is the first.
   addEventListener('keydown', e => { if (e.code === 'Escape' && open && !document.querySelector('dialog[open]')) { e.stopImmediatePropagation(); close() } }, true)
