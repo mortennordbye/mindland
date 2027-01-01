@@ -24,21 +24,21 @@ export type Lends = {
 }
 const POSTS = 4, LEAST = 3, MOST_COVER = 8, MOST_STONES = 6, BRINGS = 5 // pieces: its uprights, the wood without which it is no stack, and what goes over and under it. Metres: from so far he brings the wood that lies there
 const NAME = 'wood stack'
-const WOODS = '(?:fire ?wood|wood|sticks|logs|poles|branches)', OF_IT = '(?:(?:my|the|all|this|that|these|those|of|dry|loose|good|whole|stacked) )*', NAMES = '(?:fire ?)?wood ?(?:stack|pile|store|shed|rack|heap|row)|(?:stack|store) of (?:my |the |dry |good )*(?:fire ?wood|wood)', HEAPS = `(?:stack|pile|heap|row|store) of (?:my |the |dry |good )*${WOODS}`
+const WOODS = '(?:fire ?wood|wood|sticks|logs|poles|branches)', OF_IT = '(?:(?:my|the|all|this|that|these|those|of|dry|loose|good|whole|stacked|damn) )*', NAMES = '(?:fire ?)?wood ?(?:stack|pile|store|shed|rack|heap|row)|(?:stack|store) of (?:my |the |dry |good )*(?:fire ?wood|wood)', HEAPS = `(?:stack|pile|heap|row|store) of (?:my |the |dry |good )*${WOODS}`
 /** His words for the thing itself, and for a heap that can be it. */
 const IT = new RegExp(`\\b(?:${NAMES}|${HEAPS})\\b`), CALLED = new RegExp(`\\b(?:${NAMES})\\b`), TO = '^(?:(?:up|right|down|back) )?(?:(?:in|into|inside|on|onto|to|at|under|on top of|with) )?(?:(?:the|my|our) )?(?:(?!of\\b|by\\b|near\\b|beside\\b)\\w+ )?'
 /** "My wood stack by the right wall, under its cover": he names the stack, and behind it only where it stands. */
 const ONLY_IT = new RegExp(`${TO}(?:${HEAPS}|stack)$`), NAMED = new RegExp(`${TO}(?:${NAMES})(?: (?:by|beside|near|next to|close to|at|along|against|behind|outside|under|in|inside|on|with|where|that|there|here)\\b.*)?$`)
 /** "With my wood": only the stuff. */
 const MY_WOOD = /^(?:(?:with|to|on|onto|in|into|by|beside) )?(?:(?:the|my|our|all|other|rest|of|dry|good) )*(?:fire ?)?wood$/
-/** "Over my wood", "a roof for the firewood", "on top of the pile of sticks". */
-const OVER_IT = new RegExp(`\\b(?:over|above|on|onto|on top of|for|of|across|covers?|protects?|(?:rain|snow|wet) (?:stays? )?(?:off|from)) ${OF_IT}(?:(?:stack|pile|heap|row|store) of ${OF_IT})?${WOODS}\\b`), LID = /\b(?:cover\w*|roof|lid|rain|snow)\b/
+/** "Over my wood", "a roof for the firewood", "on top of the pile of sticks". "A roof of sticks" says what it is made of, and HELD_BY what holds it up. */
+const OVER_IT = new RegExp(`\\b(?:over|above|on|onto|on top of|for|across|covers?(?! of\\b)|protects?|(?:rain|snow|wet) (?:stays? )?(?:off|from)) ${OF_IT}(?:(?:stack|pile|heap|row|store) of ${OF_IT})?${WOODS}\\b`), LID = /\b(?:cover\w*|roof|lid|rain|snow)\b/, HELD_BY = /\b(?:on|onto) (?:sticks|logs|poles|branches)\b/g
 /** He says that the wood is to be kept. "Waiting for me to light it" has other words in it that stand on no list, see FOR_KEEPS. */
 const KEPT = /\b(?:kept|keep\w*|stor(?:e|ed|ing)|stock|supply|saved?|saving|waiting|winter|later|lay by|laid by|(?:stays?|be) dry|more than one (?:fire|night|day|evening)|many (?:fires|nights|days|evenings)|next (?:fires|nights|days|evenings))\b/, KEEPS_OTHER = /\bkeep\w* (?:(?:the|any|my|a|me|all) )*(?:fire|rain|snow|wet|cold|night|me|going)\b/
 // Only these words may stand there. Each other one names a thing, a work or a place, or nobody knows what it is, and then it is no stack: one that he did not mean takes the sticks that he needs.
-const words = (t: string) => new Set(t.split(' ')), SMALL = 'a an the my our all some this that these those it its them they i is are be so and or with of for to in when then now here at up by s more than one two many each every always ever still only good dry big small long low high thick tight neat whole new loose'
+const words = (t: string) => new Set(t.split(' ')), SMALL = 'a an the my our all some this that these those it its them they i is are be so and or with of for to in when then now here at up by s more than one two many each every always ever still only good dry big small long low high thick tight neat whole new loose proper damn damned bloody'
 const WOOD_WORDS = 'wood firewood stick sticks log logs pole poles branch branches stack stacks stacked stacking pile piled piles heap row rows store stored storing stock supply woodpile woodstack shed rack'
-const FOR_KEEPS = words(`${SMALL} ${WOOD_WORDS} keep keeps keeping kept save saved saving waiting ready lay laid stay stays winter later next fire fires worth night nights evening evenings day days morning mornings cold call need needs want rain out from under cover roof over bark reed reeds fern ferns grass bunch bunches piece pieces rope vine vines make build`)
+const FOR_KEEPS = words(`${SMALL} ${WOOD_WORDS} keep keeps keeping kept save saved saving waiting ready lay laid stay stays winter later next fire fires worth night nights evening evenings day days morning mornings cold call need needs want rain rains snow wet ground off out from under cover roof over bark reed reeds fern ferns grass bunch bunches piece pieces rope vine vines make build`)
 const FOR_COVER = words(`${SMALL} ${WOOD_WORDS} cover covers covered covering roof lid keep keeps keeping kept stay stays rain snow wet off out away over above on onto top across protect protects lay laid layer layers spread tie tied under winter fire fires bark reed reeds fern ferns grass bunch bunches piece pieces rope vine vines make build other`)
 /** What he names as the spot: the ground outside, or the wood itself. Under a roof, at the fire or at a part of his house is another place. */
 const SPOT = words(`${SMALL} ${WOOD_WORDS} on onto top over ground grass earth outside outdoors flat free bare spot place left right front back behind side open me`)
@@ -58,7 +58,7 @@ export function wants(t: Try): 'cover' | 'stack' | undefined {
   const word = plain(t.action), at = (o: string | undefined) => plain(o ?? '').replace(AT_HOUSE, ' ').replace(/ +/g, ' ').trim(), on = at(t.on), where = at(t.where), idea = at(t.idea), things = plain(t.things.join(' ')), all = `${word} ${on} ${idea}`
   if (!only(`${on} ${where}`, SPOT) || !only(things, FOR_COVER)) return
   if (t.things.some(o => covers(stuffIn(o) ?? '')) && COVERS.test(word) && LID.test(`${word} ${idea}`) && only(idea, FOR_COVER) && !/\b(?:the|my|our) (?:\w+ )?roof\b(?! (?:over|above|of|for|on) )|\b(?:cover|roof) (?:on|of|over) the (?:sticks|poles)$/.test(all.replace(/\bcover over\b/g, 'over'))) {
-    if (OVER_IT.test(`${word} ${on && `on ${on.replace(/^(?:on|onto|over) /, '')}`} . ${idea}`)) return 'cover'
+    if (OVER_IT.test(`${word} ${on && `on ${on.replace(/^(?:on|onto|over) /, '')}`} . ${idea.replace(HELD_BY, ' ')}`)) return 'cover'
   }
   if (!STACKS.test(word) || !only(idea, FOR_KEEPS) || !(/^(?:stack|pile|heap)/.test(word) || /\b(?:stack\w*|piled?|heap|store|shed|rack|woodpile|woodstack)\b/.test(idea))) return
   if (/\b(?:reeds?|ferns?|grass)\b/.test(idea) && !LID.test(idea)) return // "keeping the ferns dry"
