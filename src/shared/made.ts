@@ -8,6 +8,7 @@ import { form, goodness, list, plainOf, type Action, type FormName, type Mix, ty
 import { HAULS, type Haul } from './cart.ts'
 import { bedAt } from './outcrops.ts'
 import { dryUnder, inTheWay, isOwn } from './own.ts'
+import { STACK } from './stack.ts'
 
 export const CROPS = ['carrots', 'tomatoes', 'beans', 'pumpkins'] as const
 export type Crop = (typeof CROPS)[number]
@@ -15,6 +16,8 @@ export type DesignName = FormName | 'mailbox'
 type Design = { w: number; d: number; seat?: number; surface?: number; keeps?: number; fixed?: true; part?: 'house' | 'shelter' }
 const MAILBOX: Design = { w: 0.44, d: 0.44, fixed: true }
 export const design = (what: DesignName): Design => (what === 'mailbox' ? MAILBOX : form(what))
+/** The ground that it takes: a wood stack is wider than his other own things. */
+const sizeOf = (b: Pick<Built, 'what' | 'store'>): { w: number; d: number } => (b.store ? STACK : design(b.what))
 /**
  * How much of his can be in the land. Each number is a cost for the one who looks and for each step that he plans, not a rule of his world, so it is far above what one raccoon needs.
  * near: things and parts of homes within round metres of him: about 25 homes with what stands in them. A phone draws so many with no more than a quarter more work than one home (tools/village.ts makes such a land, and src/web/made.ts draws what is far away more simply).
@@ -118,7 +121,7 @@ export function boxes(b: Built): Box[] {
     case 'wall': return b.side === 'back' ? [[0, -HV, 2 * HU, 0.14]] : b.side === 'front' ? [[-1.375, HV, 0.85, 0.14], [0.875, HV, 1.85, 0.14]] : [[b.side === 'left' ? -HU : HU, 0, 0.14, 2 * HV]]
     case 'frame': return [[-0.92, 0.32, 0.1, 0.1], [0.92, 0.32, 0.1, 0.1], [0, -0.92, 2.1, 0.3]]
     case 'floor': case 'beams': case 'roof': case 'cover': case 'door': case 'steps': case 'bed of leaves': case 'fish trap': case 'line': case 'cold pit': return []
-    case 'own': if (b.haul) { const { w, d } = HAULS[b.haul]; return [[0, 0, w, d]] } return inTheWay(b) ? [[0, 0, D.w, D.d]] : []
+    case 'own': if (b.haul) { const { w, d } = HAULS[b.haul]; return [[0, 0, w, d]] } if (b.store) return [[0, 0, STACK.w, STACK.d]]; return inTheWay(b) ? [[0, 0, D.w, D.d]] : []
     default: return [[0, 0, D.w, D.d]]
   }
 }
@@ -129,7 +132,7 @@ export function distanceTo(b: Built, x: number, z: number): number {
   return Math.hypot(Math.max(0, Math.abs(u) - w), Math.max(0, Math.abs(v) - d))
 }
 /** Half of the ground that it covers, to its side and to its front. A part of a home covers all of the home. */
-export function halfOf(b: Built): [number, number] { if (b.haul) return [HAULS[b.haul].w / 2, HAULS[b.haul].d / 2]; const D = design(b.what); return b.site ? (D.part === 'house' ? [HU, HV] : [LOW.u, 1]) : [D.w / 2, D.d / 2] }
+export function halfOf(b: Built): [number, number] { if (b.haul) return [HAULS[b.haul].w / 2, HAULS[b.haul].d / 2]; const D = design(b.what), { w, d } = sizeOf(b); return b.site ? (D.part === 'house' ? [HU, HV] : [LOW.u, 1]) : [w / 2, d / 2] }
 
 // ---- the bridge: a low arch over a stream
 
@@ -220,8 +223,8 @@ export const treeNear = (x: number, z: number, more = 1.5) => treesNear(x, z, 4)
 export function standOf(b: Built, me?: { x: number; z: number }): Pt {
   const D = design(b.what), h: Home = { id: '', kind: D.part ?? 'house', parts: [], x: b.x, z: b.z, turn: b.turn }
   if (b.site) return h.kind === 'shelter' ? outOf(b, 0, 0.05) : outOf(b, -0.5, HV + 0.7)
-  if (b.what === 'bed of leaves' || (isOwn(b) && !inTheWay(b))) return [b.x, b.z]
-  const v = D.d / 2 + (b.what === 'bridge' ? 0.15 : 0.4), a = outOf(b, 0, b.haul ? HAULS[b.haul].him : v), c = outOf(b, 0, b.haul ? -HAULS[b.haul].d / 2 - 0.4 : -v)
+  if (b.what === 'bed of leaves' || (isOwn(b) && !b.store && !inTheWay(b))) return [b.x, b.z]
+  const v = sizeOf(b).d / 2 + (b.what === 'bridge' ? 0.15 : 0.4), a = outOf(b, 0, b.haul ? HAULS[b.haul].him : v), c = outOf(b, 0, b.haul ? -HAULS[b.haul].d / 2 - 0.4 : -v)
   if (b.what === 'fish trap') { const c = nearestFree(b.x, b.z); return c ? cellPt(c) : [b.x, b.z] }
   if (b.what === 'bridge' && me) return Math.hypot(c[0] - me.x, c[1] - me.z) < Math.hypot(a[0] - me.x, a[1] - me.z) ? c : a
   const o = solid(b, true), shut = (p: Pt) => { const h = o ? hits(o, ...p) : false; return h !== null && (h || blocked(...p)) }
@@ -232,10 +235,10 @@ const UNEVEN = 0.35, EVEN = 0.15 // metres between the highest and the lowest gr
 const flatEnough = (pts: Pt[], most: number) => { const h = pts.map(p => ground(...p)); return Math.max(...h) - Math.min(...h) <= most }
 const spread = (b: At, w: number, d: number, step = 0.12) => { const pts: Pt[] = []; for (let i = 0, n = Math.max(1, Math.ceil(w / step)); i <= n; i++) for (let j = 0, m = Math.max(1, Math.ceil(d / step)); j <= m; j++) pts.push(outOf(b, (i / n - 0.5) * w, (j / m - 0.5) * d)); return pts }
 /** Only these can come so near to a thing of this size that it matters. The corners of a home are 2.6 m from its middle. */
-const near = (built: Built[], { x, z }: { x: number; z: number }, w: number, d: number) => built.filter(o => { const D = design(o.what), r = (o.site ? 2.7 : Math.hypot(D.w, D.d) / 2 + 0.3) + Math.hypot(w, d) / 2 + 0.5; return Math.abs(o.x - x) < r && Math.abs(o.z - z) < r })
+const near = (built: Built[], { x, z }: { x: number; z: number }, w: number, d: number) => built.filter(o => { const D = sizeOf(o), r = (o.site ? 2.7 : Math.hypot(D.w, D.d) / 2 + 0.3) + Math.hypot(w, d) / 2 + 0.5; return Math.abs(o.x - x) < r && Math.abs(o.z - z) < r })
 /** Can this thing stand here? It is on dry and nearly flat ground, it does not stand in another one, and he can still reach what he could reach before. */
 export function fits(b: Built, built: Built[], me: Pt, goals: Pt[], uneven = UNEVEN): boolean {
-  const D = design(b.what), others = built.filter(o => o.id !== b.id && !o.held), pts = spread(b, D.w, D.d), beside = near(others, b, D.w, D.d)
+  const D = sizeOf(b), others = built.filter(o => o.id !== b.id && !o.held), pts = spread(b, D.w, D.d), beside = near(others, b, D.w, D.d)
   if (b.what === 'bridge') {
     const ends = [outOf(b, 0, -D.d / 2), outOf(b, 0, D.d / 2)] as const
     if (ends.some(p => blocked(...p) || ground(...p) < -0.34) || !pts.some(p => ground(...p) < -0.6) || pts.some(p => blocked(...p) && ground(...p) > -0.2)) return false
@@ -258,7 +261,7 @@ export function fits(b: Built, built: Built[], me: Pt, goals: Pt[], uneven = UNE
 const AS_IT_GOES: ReadonlySet<DesignName> = new Set(['bridge', 'fish trap', 'line', 'swing', 'fence', 'cold pit', 'latrine', 'storehouse'])
 /** What belongs at a fire, or is soft and lies where he sleeps. */
 const mayStand = (b: Built) => ({ fire: ['drying rack', 'chair', 'bench', 'table', 'figure', 'own'].includes(b.what), bed: b.what === 'bed of leaves' || b.what === 'bed' })
-const inHisWay = (b: Built, s: { built: Built[]; fires?: readonly Pick<Fire, 'x' | 'z'>[] }) => { const D = design(b.what); return spread(b, D.w, D.d, 0.25).some(p => keptFree(s, ...p, 0, mayStand(b))) }
+const inHisWay = (b: Built, s: { built: Built[]; fires?: readonly Pick<Fire, 'x' | 'z'>[] }) => { const D = sizeOf(b); return spread(b, D.w, D.d, 0.25).some(p => keptFree(s, ...p, 0, mayStand(b))) }
 const SQUARE_TO = 8, WORKS_AT = 1.5 // metres: so near to his house a thing stands square to it, and so near to him, so that he can work on it
 const quarter = (to: number, turn: number) => to + Math.round((turn - to) / (Math.PI / 2)) * (Math.PI / 2)
 const houseNear = (built: Built[], p: { x: number; z: number }, far: number) => homesOf(built).filter(h => h.kind === 'house' && Math.hypot(h.x - p.x, h.z - p.z) < far).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0]
@@ -278,6 +281,16 @@ function byWall(b: Built, s: { built: Built[]; fires?: readonly Pick<Fire, 'x' |
   return all.sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z)).find(o => !inHisWay(o, s) && fits(o, s.built, [me.x, me.z], goals, UNEVEN))
 }
 
+const OUTSIDE = 0.66, SIDES = ['right', 'left', 'back'] as const // metres from the wall to the middle of a stack: the rain from the roof falls behind it
+/** With "order": the free places for a wood stack along the outer walls of his house, its back to the wall, the nearest to him first. side: the wall that he named comes before that. */
+export function alongWalls(b: Built, h: Home, s: { built: Built[]; fires?: readonly Pick<Fire, 'x' | 'z'>[] }, me: { x: number; z: number }, goals: Pt[], named?: (typeof SIDES)[number]): { at: Built; side: (typeof SIDES)[number] } | undefined {
+  const all = SIDES.flatMap(side => [0, 0.35, -0.35, 0.7, -0.7, 1, -1].map(on => {
+    const [u, v] = side === 'back' ? [on, -HV - OUTSIDE] : [(HU + OUTSIDE) * (side === 'left' ? -1 : 1), on], [x, z] = outOf(h, u, v), at: Built = { ...b, x, z, turn: h.turn + (side === 'back' ? Math.PI : side === 'left' ? -Math.PI / 2 : Math.PI / 2) }
+    return { at, side, far: Math.hypot(x - me.x, z - me.z) + 0.2 * Math.abs(on) + (named && side !== named ? 99 : 0) }
+  }))
+  return all.sort((a, b) => a.far - b.far).find(o => !inHisWay(o.at, s) && fits(o.at, s.built, standOf(o.at), goals))
+}
+
 /** The place for a thing that he puts down, as near to the front of him as it goes. A nearly flat place comes first, and a slope only when there is no flat one in reach. turn: how far the thing turns from him. */
 export function placeFor(b: Built, built: Built[], me: { x: number; z: number; heading: number }, turn: number, goals: Pt[], fires: readonly Pick<Fire, 'x' | 'z'>[] = []): Built | null {
   if (!grows('order') || AS_IT_GOES.has(b.what)) return anyPlace(b, built, me, turn, goals)
@@ -285,7 +298,7 @@ export function placeFor(b: Built, built: Built[], me: { x: number; z: number; h
   return (to && byWall(b, s, me, goals)) ?? anyPlace(b, built, me, turn, goals, to, free) ?? anyPlace(b, built, me, turn, goals, to) ?? anyPlace(b, built, me, turn, goals) // better in the way than not at all
 }
 function anyPlace(b: Built, built: Built[], me: { x: number; z: number; heading: number }, turn: number, goals: Pt[], square?: Home, free?: (b: Built) => boolean): Built | null {
-  const D = design(b.what), along = b.what === 'bridge', under = b.what === 'bed of leaves', reach = under ? 0 : D.d / 2 + (along ? 0.15 : 0.5)
+  const D = sizeOf(b), along = b.what === 'bridge', under = b.what === 'bed of leaves', reach = under ? 0 : D.d / 2 + (along ? 0.15 : 0.5)
   for (const uneven of along ? [UNEVEN] : [EVEN, UNEVEN]) for (const more of along ? [0, 0.3, 0.6, 0.9, 1.2] : free ? [0, 0.3, 0.6, 0.9, 1.4, 2] : [0, 0.3, 0.6, 0.9]) for (const off of [0, 0.35, -0.35, 0.7, -0.7, 1.2, -1.2, 1.9, -1.9, Math.PI]) {
     const h = me.heading + off, home = homeAt(built, me.x, me.z), to = { ...b, x: me.x + Math.sin(h) * (reach + more), z: me.z + Math.cos(h) * (reach + more), turn: home && !along ? home.turn + Math.round((h + Math.PI + turn - home.turn) / (Math.PI / 2)) * (Math.PI / 2) : h + (along ? 0 : Math.PI + turn) }
     if (square && !home) to.turn = quarter(square.turn, h + Math.PI)

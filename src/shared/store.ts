@@ -7,6 +7,7 @@ import { stuff } from './craft.ts'
 import { grows } from './grow.ts'
 import { builtBy, design, exposure, homesOf, roofed, vesselOf, within, type Batch, type Built, type DesignName, type Goods, type Heap, type Home } from './made.ts'
 import { does, isOwn, partsIn } from './own.ts'
+import { isWood, rainIn, STACK } from './stack.ts'
 
 /** rain: how much of the rain comes to it, so dry is the rest of it. under: it hangs under the roof of a home. */
 export type Place = { dry: number; cool: number; high: number; closed: number; rain: number; under?: true }
@@ -33,11 +34,14 @@ function ownKeeper(b: Built): Keeper | undefined {
   return k ?? undefined
 }
 const LOADS = Object.fromEntries(Object.entries(HAULS).map(([k, h]) => [k, { kg: h.kg, on: true as const }]))
-const keeper = (b: Built): Keeper | undefined => (b.haul ? LOADS[b.haul] : isOwn(b) ? ownKeeper(b) : KEEPERS[b.what])
+const WOOD: Keeper = { kg: STACK.kg }
+const keeper = (b: Built): Keeper | undefined => (b.store ? WOOD : b.haul ? LOADS[b.haul] : isOwn(b) ? ownKeeper(b) : KEEPERS[b.what])
 /** The kilos that he can lay into it or on it. 0: he can lay nothing there. The trap keeps only what swam into it. */
 export const roomIn = (b: Built) => (b.left > 0 || (keeper(b)?.open && !grows('sense')) ? 0 : keeper(b)?.kg ?? design(b.what).keeps ?? 0)
 /** A handful of small things, or a grub, does not stay on a row of sticks. */
 export const fallsThrough = (b: Built, what: string) => !!keeper(b)?.open && (/^handful /.test(stuff(what).one) || stuff(what).kg < 0.02)
+/** The wood stack holds wood, and all the rest falls down between it. */
+export const staysIn = (b: Built, what: string) => !b.store || isWood(what)
 export const hangsOn = (b: Built) => !!keeper(b)?.hangs
 /** Does it carry what hangs under a roof? */
 export const isUnder = (b: Built) => !!keeper(b)?.under
@@ -58,7 +62,7 @@ export function placeAt(built: Built[], h: Pick<Heap, 'x' | 'z' | 'in' | 'into'>
   const b = builtBy(built, h.in || undefined), k = b && keeper(b)
   if (!b) { const closed = VESSELS[vesselOf(h) ?? '']?.closed ?? 0, rain = exposure(built, h.x, h.z).rain * (1 - closed) * (lidded(h) ? LETS_IN : 1); return { dry: 1 - rain, cool: 0, high: 0, closed, rain } }
   if (!k) return SAFE
-  const closed = k.closed ?? 0, rain = closed >= 1 ? 0 : exposure(built, b.x, b.z).rain * (1 - closed)
+  const closed = k.closed ?? 0, rain = closed >= 1 ? 0 : exposure(built, b.x, b.z).rain * (b.store ? rainIn(b) : 1 - closed)
   return { dry: 1 - rain, cool: k.cool ?? 0, high: k.high ?? 0, closed, rain, ...(k.under && { under: true as const }) }
 }
 /** Which animal comes to what is there. The fox takes only what lies low and open. A mouse climbs up to a shelf, but not to what hangs, and it goes in where the fox does not. */
