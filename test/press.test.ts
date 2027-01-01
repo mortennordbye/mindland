@@ -61,6 +61,9 @@ test('in a house one gets what one sees: through the open front the things and t
   assert.equal(press(p(0.2, 0, 1), p(0.9, 0, 2.4)), part('roof', 'right'), 'also from below')
   const line = thing(w, 'line', { x: h.x, z: h.z, turn: h.turn }); assert.equal(press(front, p(0.9, 0.2, 0)), part('floor')); assert.equal(press(p(0.9, 2.4, 1.2), p(0.9, 0, 0)), part('floor'), 'the line hangs high over the floor')
   assert.equal(press(front, p(0.9, 0, 1.36)), `built:${line.id}`)
+  const hit = found(scene(), look(front, p(0.9, 0, 1.36)))!, later = stillAt(scene(), hit)!
+  assert.ok(Math.abs(later.y - hit.y) < 0.1 && later.y > y + 1, 'the ring stays at the line, and does not go to the floor under it')
+  s.built = s.built.filter(b => b !== line); assert.equal(stillAt(scene(), hit), undefined)
 })
 
 test('a shelter, a tree, a bush with berries, a fire and a dog are found, and the card closes when one is gone', t => {

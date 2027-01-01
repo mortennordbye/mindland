@@ -160,12 +160,12 @@ export function found(w: Scene, look: Look): Found | undefined {
   return best
 }
 
-/** Where it is now. undefined: it is not there any more. A part of a home stays where it was pressed. */
+/** Where it is now. undefined: it is not there any more. A part of a home stays where it was pressed, and so does a line, which hangs high in it. */
 export function stillAt(w: Scene, at: Found): Found | undefined {
   const [kind, id] = [at.of.split(':')[0]!, at.of.slice(at.of.indexOf(':') + 1)], [x = 0, z = 0] = id.split(',').map(Number), same = (o: { x: number; z: number }) => o.x === x && o.z === z
   switch (kind) {
     case 'him': return himIn(w).o
-    case 'built': { const b = w.s.built.find(b => b.id === id); if (!b || b.held) return; if (b.site) return at; const [wide, deep, high] = sizeOf(b); return { of: at.of, x: b.x, y: standing(w.s.built, b.x, b.z) + high / 2, z: b.z, r: Math.max(wide, deep, high) / 2 } }
+    case 'built': { const b = w.s.built.find(b => b.id === id); if (!b || b.held) return; if (b.site || b.what === 'line') return at; const [wide, deep, high] = sizeOf(b); return { of: at.of, x: b.x, y: standing(w.s.built, b.x, b.z) + high / 2, z: b.z, r: Math.max(wide, deep, high) / 2 } }
     case 'items': case 'heaps': case 'fires': return things(w).find(o => o.of === at.of)
     case 'plant': { const o = sourceOf(id); return o && (o.what === 'berries' || amountAt(o, w.s.taken, w.now, w.s) > 0) ? at : undefined }
     case 'tree': return treesNear(x, z, 0.5).some(same) ? at : undefined
