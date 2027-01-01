@@ -25,6 +25,7 @@ const KINDS: Kind[] = [
   { shape: c => bush(37, [TWIG.bramble], c ? 12 : 32, 0.75, 0.6, c ? 0.62 : 0.5, { stems: c ? 3 : 6, rise: 0.75, bend: 0.65, segs: c ? 1 : 3 }), at: (w, edge) => 0.6 * edge + 0.35 * w.forest + 0.3 * w.clay + 0.08 * w.middle, patch: 0.21, from: 0.64, wide: 0.75, high: 0.6 },
   { shape: c => bush(38, [TWIG.rose], c ? 14 : 36, 0.7, 1, c ? 0.56 : 0.4, { stems: c ? 4 : 7, bend: 0.35, segs: c ? 1 : 2 }), at: (w, edge) => 0.7 * edge + 0.13 * w.middle + 0.1 * w.meadow + 0.2 * w.clay, patch: 0.19, from: 0.6, wide: 0.7, high: 1 },
 ]
+const NAMES = ['hazel', 'willow', 'juniper', 'bramble', 'wild rose'] // in the order of KINDS
 const WILLOW = 1, CELL = 2.2, BLOCK = 8 // cells in one block
 const MOST = 360
 export const CAST = 32 // metres from the camera up to where a bush has a shadow
@@ -103,7 +104,7 @@ export class Bushes {
     for (let j = Math.floor((z - r) / side); j <= Math.floor((z + r) / side); j++) for (let i = Math.floor((x - r) / side); i <= Math.floor((x + r) / side); i++) {
       const key = `${i},${j}`; let had = this.#blocks.get(key)
       if (!had) this.#blocks.set(key, had = this.#fill(i, j))
-      for (const o of had) if (Math.hypot(o.x - x, o.z - z) < r + 1) out.push({ x: o.x, z: o.z, r: KINDS[o.kind]!.wide * o.s, high: KINDS[o.kind]!.high * o.s })
+      for (const o of had) if (Math.hypot(o.x - x, o.z - z) < r + 1) out.push({ x: o.x, z: o.z, r: KINDS[o.kind]!.wide * o.s, high: KINDS[o.kind]!.high * o.s, kind: NAMES[o.kind]! })
     }
     return out
   }

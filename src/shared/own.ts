@@ -133,6 +133,8 @@ const an = (t: string) => `${/^[aeiou]/.test(t) ? 'an' : 'a'} ${t}`
 /** "The kite", but "Bobo" when he gave it a name of its own. */
 export const theOwn = (name: string, first = false) => (/^\p{Lu}/u.test(name) ? name : `${first ? 'The' : 'the'} ${name}`)
 const partWords = (h: Have) => list(Object.entries(h).map(([k, n]) => (n === 1 ? an(stuff(k).one) : plainOf(k))))
+/** How its parts hold to each other: "tied together". Empty for an act that puts nothing together. */
+export const joinWords = (act: Action) => JOINS[act] ?? ''
 /** "Sticks, ferns and a vine, tied together." */
 export const madeWords = (act: Action, h: Have) => `${big(partWords(h))}, ${sum(h, () => 1) === 1 && !UP.has(act) ? `${act === 'press' ? 'pressed to a form' : 'bent round and knotted'}` : UP.has(act) && Object.keys(h).length > 1 ? 'put together and set into the earth' : JOINS[act]}.`
 export const gripWords = (grip: number) => (grip >= 0.7 ? 'It holds tight.' : grip >= 0.4 ? 'It holds, and it moves a little when you touch it.' : 'It only just holds. The parts slip a little each time that you touch it.')

@@ -139,6 +139,9 @@ export class Picture implements Part {
   /** What he still wants, the oldest first. */
   open(s = this.#b.state): Piece[] { return this.#mine(s).filter(p => !p.done && !p.ended) }
 
+  /** What came to be as he wanted it, the newest first. Where it lies is the place of it from then on, see spots.ts. */
+  done(s = this.#b.state): Piece[] { return this.#mine(s).filter(p => p.done && !p.ended).sort((a, b) => b.id - a.id) }
+
   // ---- what the world sees
 
   pulse(s: State, now: number): void {

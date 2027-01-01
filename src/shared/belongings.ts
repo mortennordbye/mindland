@@ -14,7 +14,7 @@ export type Belongings = { on: Owned[]; store: Owned[]; lies: Owned[]; built: Ow
 const big = (t: string) => t[0]!.toUpperCase() + t.slice(1), near = 14, BESIDE = 5, WAY = 40, SHORE = 1.5 // metres: so near to a place it lies "at" it, so near to his home it is beside it, up to there it is some way off, and so near to water it lies at the water
 const howOld = (g: Goods[string], k: string) => [stuff(k).food && g.old > 0.7 && 'going bad', ...(stateOf(k, g).length ? stateOf(k, g) : [g.wet > 0.5 && 'wet'])].filter(Boolean).join(', ')
 /** How fresh it is, in words. Only food gets old. */
-const fresh = (g: Goods[string], k: string, hung: boolean) => {
+export const fresh = (g: Goods[string], k: string, hung: boolean) => {
   const damp = dampOf(k, g, hung), old = stuff(k).food ? (g.old > 0.7 ? 'going bad' : g.old > 0.45 ? 'not so fresh any more' : damp ? '' : 'fresh') : ''
   return [...new Set([damp, old, ...(stuff(k).food ? [g.wet > 0.5 && !damp && 'wet'] : [howOld(g, k)])])].filter(Boolean).join(', ')
 }

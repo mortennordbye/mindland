@@ -89,3 +89,52 @@ test('the wood comes out of it, and then it can be taken apart', async t => {
   assert.match((await a.act('take_apart', { thing: 'wood stack' })).says, /would fall down/); a.s.heaps = a.s.heaps.filter(h => h.in !== b.id)
   assert.match((await a.act('take_apart', { thing: 'wood stack' })).says, /^You took the wood stack apart\./); assert(!a.stack())
 })
+
+/** A life with a whole stack at the right wall, in which 8 dry sticks lie. */
+async function stacked(t: TestContext) { const a = at(t); a.to(2.6, 4.4); a.holds({ stick: 12, grass: 5 }); await a.act('try', { ...MAKES[6]![0] }); assert.equal(a.wood().stick, 8); return a }
+const SHOW = (says: string) => { if (process.env.SHOW) console.log(says); return says }
+const loose = (a: { s: { heaps: { in?: string; has: object }[] } }) => a.s.heaps.filter(h => !h.in && 'stick' in h.has).length
+test('the spot that he names wins over the stack, and at the wall of the stack his wood goes in it', async t => {
+  const a = await stacked(t)
+  for (const [on, into] of [['inside by the left wall', false], ['outside by the left wall', false], ['floor under the roof', false], ['beside the door', false], ['outside by the right wall', true], ['where I keep my wood', true], ['the pile of sticks', true]] as const) {
+    a.s.heaps = a.s.heaps.filter(h => h.in); a.s.heaps[0]!.has.stick!.n = 8; a.to(-0.5, 4.6); a.s.carry = {}; a.holds({ stick: 2 })
+    const says = SHOW((await a.act('put_down', { what: 'sticks', on })).says); assert.equal(a.wood().stick, into ? 10 : 8, `${on}: ${says}`); assert.equal(loose(a), into ? 0 : 1, `${on}: ${says}`)
+  }
+})
+test('wood for the fire stays at the cold ash, and wood for a work goes to a heap of its own', async t => {
+  const a = await stacked(t); a.to(0.5, 5.5); a.s.fires = [{ id: 'f1', x: a.s.x + 0.8, z: a.s.z, until: a.w.now() - 5 * HOUR }]; a.holds({ stick: 3 })
+  SHOW((await a.act('put_down', { what: 'sticks' })).says); assert.equal(a.wood().stick, 8); assert.equal(loose(a), 1); assert.doesNotMatch((await a.act('burn', { what: 'sticks' })).says, /too far/)
+  for (const why of ['the left wall of my house', 'a toy, and not for the fire']) { const b = await stacked(t); b.to(-0.5, 4.6); b.holds({ stick: 3 }); SHOW((await b.act('put_down', { what: 'sticks', for: why })).says); assert.equal(b.wood().stick, 8, why) }
+})
+test('a fire that burns near the stack does not keep his wood out when he walked there for it', async t => {
+  const a = await stacked(t), b = a.stack()!; a.to(-0.5, 4.8); a.s.fires = [{ id: 'f1', x: b.x + 1.5, z: b.z, until: a.w.now() + 5 * HOUR }]; a.holds({ stick: 3 })
+  const { says } = await a.act('put_down', { what: 'sticks' }); SHOW(says); assert.equal(a.wood().stick, 11, says)
+})
+test('wet wood goes in the stack too: he hears how wet it is, and it dries there', async t => {
+  const a = await stacked(t), lay = async (k: string, n: number, wet: number) => { a.to(-0.5, 4.6); a.s.carry = { [k]: { n, old: 0, wet } } as never; return SHOW((await a.act('put_down', { what: k })).says) }
+  assert.match(await lay('log', 1, 0.9), /1 log lies in the wood stack now\. It is wet\.$/)
+  assert.match(await lay('stick', 4, 1), /4 sticks lie in the wood stack now\. They are wet, and the sticks that lay there were dry\. Together they are damp now\.$/)
+  assert.match(a.w.describe(), /In the wood stack: .*1 log \(wet\)/); const wet = () => a.s.heaps.find(h => h.in)!.has, was = wet().log!.wet
+  await a.clock.run(a.w.now() + 5 * HOUR, () => false); assert(wet().log!.wet < was - 0.2, `${was} to ${wet().log!.wet}`)
+})
+test('what has no room in a full stack stays in his paws, and the next load goes where his wood goes without one', async t => {
+  const a = await stacked(t), g = a.s.heaps.find(h => h.in)!.has; let n = 8
+  for (;;) { g.stick!.n = n + 1; a.to(3.4, 0); a.s.carry = {}; a.holds({ stick: 1 }); if (/full/.test((await a.act('put_down', { what: 'sticks', on: 'wood stack' })).says)) break; n++; assert(n < 200) }
+  a.s.heaps.find(h => h.in)!.has.stick!.n = n - 2; a.to(-0.5, 4.6); a.s.carry = {}; a.holds({ stick: 6 })
+  const part = SHOW((await a.act('put_down', { what: 'sticks' })).says), left = a.s.carry.stick!.n; assert.match(part, new RegExp(`It is full, and you still hold ${left} sticks\\.$`)); assert.equal(loose(a), 0)
+  const next = SHOW((await a.act('put_down', { what: 'sticks' })).says); assert.equal(loose(a), 1, next); assert(!a.s.carry.stick, next)
+})
+test('a stack far from his house takes no wood that he lays down at home', async t => {
+  const a = await stacked(t), b = a.stack()!, [x, z] = outOf(a.h, 9, 2); a.s.built = a.s.built.map(o => (o.id === b.id ? { ...o, x, z } : o)); a.s.heaps = a.s.heaps.map(h => (h.in ? { ...h, x, z } : h))
+  a.to(-0.5, 4.6); a.holds({ stick: 3 }); const { says } = await a.act('put_down', { what: 'sticks' }); SHOW(says); assert.equal(a.wood().stick, 8); assert.equal(loose(a), 1)
+})
+
+test('his picture or a wall that he chose later is the place of his wood, and not the stack', async t => {
+  const a = await stacked(t), p = a.w.grown.part('order') as unknown as { open: () => unknown; done: () => unknown }, piece = (where: string, id = 1) => [{ id, kind: 'stuff', of: 'stick', where, home: a.h.id, at: 0 }] as never
+  const lay = async (on?: string) => { a.s.heaps = a.s.heaps.filter(h => h.in); a.s.heaps[0]!.has.stick!.n = 8; a.to(-0.5, 4.6); a.s.carry = {}; a.holds({ stick: 2 }); const { says } = await a.act('put_down', { what: 'sticks', ...(on && { on }) }); SHOW(says); return a.wood().stick === 10 }
+  p.open = () => piece('inside by the left wall'); assert(!await lay()); p.open = () => piece('outside by the right wall'); assert(await lay(), 'there the stack stands'); p.open = () => [] as never
+  p.done = () => piece('inside by the left wall'); assert(!await lay(), 'it is so since he made the stack'); p.done = () => [] as never
+  const b = await stacked(t); assert.equal(b.wood().stick, 8)
+  const again = async (on?: string) => { b.s.heaps = b.s.heaps.filter(h => h.in); b.s.heaps[0]!.has.stick!.n = 8; b.to(-0.5, 4.6); b.s.carry = {}; b.holds({ stick: 2 }); await b.act('put_down', { what: 'sticks', ...(on && { on }) }); return b.wood().stick === 10 }
+  assert(await again()); await again('inside by the left wall'); assert(await again(), 'one time is not a choice'); await again('inside by the left wall'); assert(!await again(), 'he chose another wall')
+})

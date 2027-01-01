@@ -1,4 +1,5 @@
 /** The places that keep his things, as he uses them: hanging food and other things on a rack or a line, and what he sees there. The rule for what each place does is in src/shared/store.ts. */
+import { howWet } from '../shared/stack.ts'
 import { actOf, fill, form, fuelIn, groupIn, list, namesIn, parse, plainOf, some, stuff, stuffIn, type Action, type FormName, type Have } from '../shared/craft.ts'
 import { design, builtBy, distanceTo, homesOf, outOf, roofed, vesselOf, type Batch, type Built, type Goods, type Heap } from '../shared/made.ts'
 import { grows } from '../shared/grow.ts'
@@ -342,7 +343,7 @@ export class Stores {
   /** "on the shelf", "in the basket". */
   whereFind(id: string): string { const b = this.#s.built.find(b => b.id === id), h = b ? undefined : this.#s.heaps.find(h => h.id === id), v = h && vesselOf(h); return b ? (design(b.what).surface ? `on the ${b.name}` : inOn(b, b.name)) : v ? `in the ${v}` : 'on the ground' }
 
-  #goods(b: Built, h: Heap, more: string[] = []) { return list([...Object.entries(h.has).map(([k, o]) => { const damp = hangsOn(b) || k.startsWith('dried ') ? dampOf(k, o, true) : '', smells = o.old > 0.7 && !!stuff(k).food; return damp && !(k.startsWith('dried ') && damp === 'hard and dry') && !(smells && damp.startsWith('still fresh')) ? `${some(o.n, k)} (${damp}${smells ? ', and they smell old' : ''})` : grows('sense') && (hangsOn(b) || b.store) && fuelIn(k) > 0 && !stuff(k).food && o.wet <= 0.1 ? `${some(o.n, k)} (dry)` : noted(k, o) }), ...more]) }
+  #goods(b: Built, h: Heap, more: string[] = []) { return list([...Object.entries(h.has).map(([k, o]) => { const damp = hangsOn(b) || k.startsWith('dried ') ? dampOf(k, o, true) : '', smells = o.old > 0.7 && !!stuff(k).food; return damp && !(k.startsWith('dried ') && damp === 'hard and dry') && !(smells && damp.startsWith('still fresh')) ? `${some(o.n, k)} (${damp}${smells ? ', and they smell old' : ''})` : b.store ? `${some(o.n, k)} (${howWet(o.wet)})` : grows('sense') && hangsOn(b) && fuelIn(k) > 0 && !stuff(k).food && o.wet <= 0.1 ? `${some(o.n, k)} (dry)` : noted(k, o) }), ...more]) }
   /** One line of all that he sees round him. */
   tells(b: Built, h: Heap) { return `${big(inOn(b, called(b), this.#s.built))}: ${this.#goods(b, h)}.` }
   /** What he sees in or on the thing that he looks at. */

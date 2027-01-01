@@ -19,7 +19,7 @@ function trying(act: Action, event: string): string {
 }
 const builds = (s: State, id: string) => { const b = s.built.find(b => b.id === id); return !!b && b.what !== 'mailbox' && form(b.what).skill === 'building' }
 /** A thing that he made, by its name. Of a home it is one part: the left wall, or one half of the roof. */
-const named = (b: Built) => (b.site && ['wall', 'roof'].includes(b.what) ? `${b.side} ${b.what === 'roof' ? 'half of the roof' : b.what}` : b.name)
+export const named = (b: Built) => (b.site && ['wall', 'roof'].includes(b.what) ? `${b.side} ${b.what === 'roof' ? 'half of the roof' : b.what}` : b.name)
 /** What he does, in words. Never how it ends. */
 export function doing(s: State, sitting = false): string {
   const a = s.activity, name = (id: string) => { const b = s.built.find(b => b.id === id); return b ? named(b) : 'work' }
@@ -41,6 +41,9 @@ export function doing(s: State, sitting = false): string {
   }
 }
 
+/** How far a thing is, in words. k: 0 to 1. */
+export const partDone = (k: number) => PART.find(([most]) => k < most)?.[1] ?? 'almost done'
+
 /** The same for the box under his name. While he rests or sleeps it also says how long that still takes for the person who looks, when the world knows it. fast: in a short night no time of theirs is true. */
 export function doesFor(s: State, now: number, sitting = false, fast = false): string {
   const a = s.activity, rests = !s.died && !fast && (a.kind === 'rest' || a.kind === 'sleep') && a.until > now
@@ -57,8 +60,8 @@ export function progress(s: State, now: number): { whole: boolean; now: number; 
   const a = s.activity
   if (s.died || (a.kind !== 'work' && a.kind !== 'gather' && a.kind !== 'try' && a.kind !== 'apart') || a.until - a.start < LEAST || now > a.until + AFTER) return null
   const until = `Until ${clockTime(a.until)}, ${left(a.until - now)}`, b = a.kind === 'work' && !a.mend ? s.built.find(b => b.id === a.id) : undefined
-  const dug = a.kind === 'try' ? a.then.earth ?? a.then.tree : undefined, part = (k: number) => PART.find(([most]) => k < most)?.[1] ?? 'almost done'
-  if (dug) { const { from, to } = dug, k = from + (to - from) * Math.min(1, Math.max(0, (now - a.start) / (a.until - a.start))); return { whole: true, now: k, then: to, until, facts: to > 0.995 ? a.kind === 'try' && a.then.tree ? 'Then the tree falls' : 'Then it is done' : `Then it is ${part(to)}` } }
+  const dug = a.kind === 'try' ? a.then.earth ?? a.then.tree : undefined
+  if (dug) { const { from, to } = dug, k = from + (to - from) * Math.min(1, Math.max(0, (now - a.start) / (a.until - a.start))); return { whole: true, now: k, then: to, until, facts: to > 0.995 ? a.kind === 'try' && a.then.tree ? 'Then the tree falls' : 'Then it is done' : `Then it is ${partDone(to)}` } }
   if (a.kind !== 'work' || !b?.work || b.what === 'mailbox') return { whole: false, now: Math.min(1, Math.max(0, (now - a.start) / (a.until - a.start))), then: 1, until, facts: '' }
   const rest = (t: number) => Math.max(0, b.left - (Math.max(0, Math.min(t, a.until) - a.start) / HOUR) * a.rate), done = 1 - rest(now) / b.work, then = 1 - rest(a.until) / b.work
   if (rest(a.until) < 0.01) return { whole: true, now: done, then: 1, until, facts: `Then the ${named(b)} ${b.what === 'beams' || b.what === 'steps' ? 'are' : 'is'} done` }
@@ -66,7 +69,7 @@ export function progress(s: State, now: number): { whole: boolean; now: number; 
   const { roles } = form(b.what), enough = share({ roles } as Form, b.mix), has = (k: string) => (b.mix[k]?.has ?? 0) / roles[k]!.need
   const k = then > enough - 0.02 ? Object.keys(roles).filter(k => !roles[k]!.may && !roles[k]!.stays && has(k) < 1).sort((x, y) => has(x) - has(y))[0] : undefined
   const m = k ? b.mix[k] : undefined, counts = m && Object.keys(partsOf(m)).length === 1 && m.n === m.has // one kind, and each piece counts as one
-  return { whole: true, now: done, then, until, facts: `Then it is ${part(then)}${!k ? '' : counts ? `: ${m.n} of ${roles[k]!.need} ${stuff(m.of).many} ${m.n === 1 ? 'is' : 'are'} in it` : ', because more has to go into it'}` }
+  return { whole: true, now: done, then, until, facts: `Then it is ${partDone(then)}${!k ? '' : counts ? `: ${m.n} of ${roles[k]!.need} ${stuff(m.of).many} ${m.n === 1 ? 'is' : 'are'} in it` : ', because more has to go into it'}` }
 }
 
 /** What a visitor reads under his own words, until he has heard them. thinks: he has a mind now. late: they wait for a while already. */

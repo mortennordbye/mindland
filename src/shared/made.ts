@@ -1,6 +1,6 @@
 /** What he makes with his paws: the parts of his homes, the things in them, dishes, and how his work gets better. Pure functions, for the world and the windows. */
 import { blocked, cellPt, ground, height, inCave, land, landWith, nearestFree, reachedFrom, treesNear, WATER, waterNear, type Grid, type Place, type Pt } from './land.ts'
-import { DAY, dayOf } from './clock.ts'
+import { DAY, dayOf, HOUR } from './clock.ts'
 import type { Afloat } from './boat.ts'
 import { PIECE } from './terrain.ts'
 import { grows } from './grow.ts'
@@ -38,6 +38,7 @@ export type Heap = { id: string; x: number; z: number; in?: string; into?: strin
 /** The basket or pot that stands there. When it is taken away, what was in it is a heap on the ground. */
 export const vesselOf = (h: Pick<Heap, 'in' | 'into'> & Partial<Heap>) => (!h.in && h.into && h.has?.[h.into] ? h.into : undefined)
 /** A place where a fire burned. until: when it has eaten its wood. After that the ash is warm for some time. */
+export const HOT_ASH = 3 * HOUR // so long the ash of a fire stays warm
 export type Fire = { id: string; x: number; z: number; until: number; coal?: number } // coal: pieces of charcoal that lie in it
 /** What this file needs to know of the world. */
 export type Mine = { built: Built[]; heaps: Heap[]; fires: Fire[] }
@@ -88,6 +89,13 @@ export const roofed = (h: Home) => (h.kind === 'shelter' ? (partOf(h, 'cover') &
 
 /** How much of the rain comes through this half of a roof. */
 export const leaks = (roof: Built | undefined): number => 1 - (roof ? Math.min(1, 1.25 * quality(roof)) : 0)
+/** This half of the roof is worn, and the rain comes in there. */
+export const leaksIn = (b: Built) => b.what === 'roof' && b.left <= 0 && b.wear > 0.2 && leaks(b) > 0.25
+/** The half of the roof of his house that the weather has worn, when clearly more rain comes in there than through the other one. */
+export function worseHalf(h: Home | undefined): Built | undefined {
+  const all = h?.kind === 'house' ? (['left', 'right'] as const).map(d => partOf(h, 'roof', d)) : [], [bad, good] = all.every(p => p && p.left <= 0) ? [...all as Built[]].sort((a, b) => leaks(b) - leaks(a)) : []
+  return bad && good && leaksIn(bad) && leaks(bad) - leaks(good) > 0.15 ? bad : undefined
+}
 /** How much of the rain and the wind comes to a spot, 0 to 1. It follows from the parts round it, so half a roof is half dry. */
 export function exposure(built: Built[], x: number, z: number): { rain: number; wind: number; floor: boolean; home?: Home } {
   const h = homeAt(built, x, z)

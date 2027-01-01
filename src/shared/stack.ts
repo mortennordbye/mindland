@@ -30,6 +30,8 @@ export function openIn(b: Built): { is: 'most' | 'holes' | 'gaps' | ''; much: nu
   const c = coverIn(b.mix.body?.parts ?? {}), thin = c ? c.tight / ENOUGH : 1
   return b.wear > 0.6 ? { is: 'most', much: Math.min(0.9, b.wear + 0.1) } : b.wear > 0.25 ? { is: 'holes', much: b.wear * 1.1 } : thin < 0.6 ? { is: 'gaps', much: 0.5 * (1 - thin) } : { is: '', much: 0 }
 }
+/** How wet wood is, for the eye and the paw. */
+export const howWet = (wet: number) => (wet > 0.5 ? 'wet' : wet > 0.1 ? 'damp' : 'dry')
 const big = (t: string) => t[0]!.toUpperCase() + t.slice(1)
 /** What lies over it, for the eye: "Reeds lie over it, tied with a rope." */
 export function overIt(b: Built): string {

@@ -1,9 +1,10 @@
 /** What he sees when he looks at something that is no thing and no animal: the water, the sky, the ground, a tree, or a place that he knows. Facts of this moment. */
 import { bareFoot, bushesNear, treesNear, waterNear, type Bush, type Place, type Pt, type Tree } from '../shared/land.ts'
+import { bushName, treeName } from '../shared/grove.ts'
 import { tall } from '../shared/felled.ts'
 import { DAY, dayNumber } from '../shared/clock.ts'
 import { textOf } from '../shared/finds.ts'
-import { anyBush, bushLook, bushName, bushOf, namedBush, namedTree, shootsLook, treeLook, treeName } from './grove.ts'
+import { anyBush, bushLook, bushOf, namedBush, namedTree, shootsLook, treeLook } from './grove.ts'
 import { WET } from '../shared/landmarks.ts'
 import { flowAt } from '../shared/play.ts'
 import type { Way } from '../shared/bank.ts'

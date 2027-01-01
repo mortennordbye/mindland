@@ -6,13 +6,14 @@ import { list, parse, plainOf, some, stuff, stuffIn, type Action, type Have } fr
 import type { Pt } from '../shared/land.ts'
 import { alongWalls, distanceTo, homeAt, homesOf, placeFor, roofed, vesselOf, type Batch, type Built, type Goods, type Heap, type Home } from '../shared/made.ts'
 import { theOwn } from '../shared/own.ts'
-import { isStack, isWood, coverIn, covers, overIt, STACK, ties } from '../shared/stack.ts'
+import { howWet, isStack, isWood, coverIn, covers, overIt, STACK, ties } from '../shared/stack.ts'
 import type { Then } from '../shared/state.ts'
 import { AT_HOME, joined, roomIn } from '../shared/store.ts'
 import { stoodHere } from './begun.ts'
 import type { Body } from './making.ts'
 import { BESIDE, big, isAre, KNOWN, REACH } from './paws.ts'
 import { onlyKeeps } from './reasons.ts'
+import { AROUND } from './spots.ts'
 import type { Inventions } from './inventions.ts'
 import type { Try } from './trying.ts'
 
@@ -72,10 +73,22 @@ export class Woodstack {
     const t = plain(on), b = ONLY_IT.test(t) ? this.find(KNOWN) : undefined
     return b && !(/\bof\b/.test(t) && !/\bstack\b/.test(t) && this.#loose(BESIDE).some(h => h !== this.#in(b) && Object.keys(h.has).some(isWood))) ? b : undefined
   }
-  /** Wood for which he names no spot, at his house: it goes into the stack when that has room. */
-  keeps(what: string): Built | undefined {
-    const s = this.#s, h = this.#house()
-    return isWood(what) && h && this.#near(h) < AT_HOME ? s.built.filter(b => isStack(b) && !b.held && Math.hypot(b.x - h.x, b.z - h.z) < AT_HOME && this.#free(b) >= stuff(what).kg - 1e-6).sort((a, b) => this.#near(a) - this.#near(b))[0] : undefined
+  /** Wood for which he names no spot, at his house: it goes into the stack when that has room. elsewhere: this wood has its place at another spot. */
+  keeps(what: string, elsewhere: (h: Home, b: Built) => boolean): Built | undefined {
+    const h = this.#house()
+    return h && this.#near(h) < AROUND ? this.#with_(h, what).find(b => !elsewhere(h, b)) : undefined
+  }
+  /** The stack that his words for a spot at his home mean. names: do they mean this one, in which these lie? */
+  said(what: string, names: (b: Built, holds: string[]) => boolean): Built | undefined {
+    const h = this.#house()
+    return h && this.#near(h) < KNOWN ? this.#with_(h, what).find(b => names(b, Object.keys(this.#in(b)?.has ?? {}))) : undefined
+  }
+  /** The stacks at this house in which one more of these still goes. */
+  #with_(h: Home, what: string): Built[] { return isWood(what) ? this.#s.built.filter(b => isStack(b) && !b.held && Math.hypot(b.x - h.x, b.z - h.z) < AT_HOME && this.#free(b) >= stuff(what).kg - 1e-6).sort((a, b) => this.#near(a) - this.#near(b)) : [] }
+  /** What he laid in it, when it is not dry: then he hears how it is, and how the wood is with which it lies now. */
+  wetness(b: Built, what: string, n: number, wet: number, had: number | undefined): string {
+    const is = howWet(wet), now = howWet(this.#in(b)?.has[what]?.wet ?? 0), one = n === 1, all = had !== undefined && howWet(had) !== is ? `, and the ${plainOf(what)} that lay there ${isAre(plainOf(what)) === 'are' ? 'were' : 'was'} ${howWet(had)}. Together they are ${now} now` : ''
+    return is === 'dry' ? '' : ` ${one ? 'It is' : 'They are'} ${is}${all}.`
   }
   #house(): Home | undefined { return homesOf(this.#s.built).filter(h => h.kind === 'house' && roofed(h)).sort((a, b) => this.#near(a) - this.#near(b))[0] }
 
@@ -193,7 +206,7 @@ export class Woodstack {
     for (const [k, n] of Object.entries(f.parts)) this.#take(k, n)
     const laid = this.#moves(b, f.wood, STACK.kg)
     body.face([b.x, b.z])
-    const cover = overIt(b), low = Object.entries(f.parts).filter(([k]) => k !== Object.keys(f.parts)[0] && !w.cover[k] && !ties(k)), says = `You set ${some(POSTS, Object.keys(f.parts)[0]!).replace(/^4 /, 'four ')} into the earth ${to.side ? `along ${wall(to.side)}` : 'in front of you'} and laid the wood between them${low.length ? `, on ${list(low.map(([k, n]) => some(n, k)))}` : ''}. ${big(list(Object.entries(laid).map(([k, n]) => some(n, k))))} ${sum(laid) > 1 ? 'lie' : 'lies'} in it. ${cover} For you it is "${b.name}" now.`
+    const cover = overIt(b), low = Object.entries(f.parts).filter(([k]) => k !== Object.keys(f.parts)[0] && !w.cover[k] && !ties(k)), says = `You set ${some(POSTS, Object.keys(f.parts)[0]!).replace(/^4 /, 'four ')} into the earth ${to.side ? `along ${wall(to.side)}` : 'in front of you'} and laid the wood between them${low.length ? `, on ${list(low.map(([k, n]) => some(n, k)))}` : ''}. ${big(list(Object.entries(laid).map(([k, n]) => some(n, k))))} ${sum(laid) > 1 ? 'lie' : 'lies'} in it.${this.#damp(b, laid)} ${cover} For you it is "${b.name}" now.`
     p.do(w.act, Math.min(2, 0.5 + 0.03 * (sum(laid) + sum(f.parts))), { own: b, event: 'Made a wood stack', skill: 'crafting', much: 0.04 })
     p.list.tried(b.name, t.idea ?? '', w.act, f.parts, says, true, body.now())
     return says + old
@@ -215,11 +228,15 @@ export class Woodstack {
   /** It stands now, and what lies at its place is in it. */
   stands(b: Built) { const s = this.#s; if (isStack(b) && !this.#in(b)) s.heaps = s.heaps.map(h => (!h.in && h.x === b.x && h.z === b.z ? { ...h, in: b.id } : h)) }
   #fills(b: Built, wood: Have): string {
-    const laid = this.#moves(b, wood, this.#free(b)), n = sum(laid), rest = sum(wood) - n
+    const had = this.#in(b)?.has ?? {}, laid = this.#moves(b, wood, this.#free(b)), n = sum(laid), rest = sum(wood) - n
     if (!n) return `The ${b.name} is full.`
     this.#p.body.face([b.x, b.z])
     this.#p.do('stack', 0.05 + 0.01 * n, { event: `Put ${list(Object.keys(laid).map(plainOf))} in the ${b.name}` })
-    return `${big(list(Object.entries(laid).map(([k, n]) => some(n, k))))} ${n > 1 ? 'lie' : 'lies'} in the ${b.name} now.${rest > 0 ? ' It is full, and the rest is where it was.' : ''}`
+    return `${big(list(Object.entries(laid).map(([k, n]) => some(n, k))))} ${n > 1 ? 'lie' : 'lies'} in the ${b.name} now.${rest > 0 ? ' It is full, and the rest is where it was.' : ''}${this.#damp(b, laid, had)}`
+  }
+  /** The same for all that he laid in just now. had: what lay there before. */
+  #damp(b: Built, laid: Have, had: Goods = {}): string {
+    return Object.entries(laid).map(([k, n]) => { const all = this.#in(b)?.has[k] ?? this.#s.heaps.find(h => !h.in && h.x === b.x && h.z === b.z)?.has[k], was = had[k]; return all ? this.wetness(b, k, n, was ? (all.wet * all.n - was.wet * was.n) / n : all.wet, was?.wet) : '' }).join('')
   }
   /** A cover over the one that stands there, or a new one in the place of what the weather took. */
   covers(b: Built, cover: Have, tie?: string, wood: Have = {}): string {

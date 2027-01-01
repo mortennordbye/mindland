@@ -12,6 +12,8 @@ import { isLight, lightHours, seasonOf } from '../shared/seasons.ts'
 import type { Eye } from './hand.ts'
 import { Fly, freeSide, goRound, hidden, openSide, photoFrom } from './fly.ts'
 import { names } from './names.ts'
+import { JOINTS } from './found.ts'
+import { openPress } from './press.ts'
 import { followed, riseOf, roomAt } from './sight.ts'
 import { stream } from './stream.ts'
 import { renewal } from './renew.ts'
@@ -217,7 +219,10 @@ if (eyes) {
     }),
     changed: () => { const on = !!behind?.hand.isOn(); $('hand').setAttribute('aria-pressed', String(on)); if (on && document.pointerLockElement) document.exitPointerLock(); resize() },
   }
-  fly.clicks = () => !!behind?.isOpen() || (!!behind?.hand.isOn() && !past.on)
+  // With the Hand on, or the admin page open, a press is for the Hand.
+  const handed = () => (!!behind?.isOpen() || !!behind?.hand.isOn()) && !past.on
+  const press = openPress({ canvas: eye.canvas, ray: eye.ray, screen: eye.screen, off: () => covered || handed(), shown: () => { const v = atNow(); return v && { s: v.s, now: v.now, next: v.next, name: view!.name, him: () => raccoon.joints(JOINTS) } } })
+  fly.clicks = () => !!behind?.isOpen() || handed() || press.takes()
   const behindScenes = (has: boolean) => {
     const button = $('admin'), hand = $('hand'), path = '/admin.js'
     // Both buttons are in one file, and the first press on one of them brings it.
@@ -372,6 +377,7 @@ if (eyes) {
     bubble(v, now, raccoon.top(head).project(camera), rate)
     dayBar(v.state, now + by)
     map.tick()
+    press.tick()
     // Beside him you hear what he hears. When you fly, you hear what is where you are.
     sound.frame(v.state, now, () => (follow ? earAt(raccoon.root.position.x, raccoon.root.position.y, raccoon.root.position.z) : earAt(camera.position.x, camera.position.y, camera.position.z)))
   })
