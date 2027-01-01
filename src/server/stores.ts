@@ -1,4 +1,5 @@
 /** The places that keep his things, as he uses them: hanging food and other things on a rack or a line, and what he sees there. The rule for what each place does is in src/shared/store.ts. */
+import { howWet } from '../shared/stack.ts'
 import { actOf, fill, form, fuelIn, groupIn, list, namesIn, parse, plainOf, some, stuff, stuffIn, type Action, type FormName, type Have } from '../shared/craft.ts'
 import { design, builtBy, distanceTo, homesOf, outOf, roofed, vesselOf, type Batch, type Built, type Goods, type Heap } from '../shared/made.ts'
 import { grows } from '../shared/grow.ts'
@@ -332,7 +333,7 @@ export class Stores {
   keepsFind(on: string, item: State['items'][number]): { says: string; done?: string } | undefined {
     const s = this.#s, b = this.#p.thing(on), kind = b ? undefined : this.#vessel(on), h = kind ? this.#standing(kind, on) : undefined, at = b ?? h
     if (!at) return
-    if (b && (!roomIn(b) || hangsOn(b) || b.what === 'fish trap')) return { says: `The ${item.name} does not stay on the ${called(b)}. You still hold it.` }
+    if (b && (!roomIn(b) || b.store || hangsOn(b) || b.what === 'fish trap')) return { says: `The ${item.name} does not stay on the ${called(b)}. You still hold it.` }
     const n = s.items.filter(i => i.on === at.id).length, off = b ? 0.12 : 0.05
     Object.assign(item, { x: at.x + off * Math.sin(n * 2.4), z: at.z + off * Math.cos(n * 2.4), on: at.id })
     this.#p.body.face([at.x, at.z])
@@ -342,7 +343,7 @@ export class Stores {
   /** "on the shelf", "in the basket". */
   whereFind(id: string): string { const b = this.#s.built.find(b => b.id === id), h = b ? undefined : this.#s.heaps.find(h => h.id === id), v = h && vesselOf(h); return b ? (design(b.what).surface ? `on the ${b.name}` : inOn(b, b.name)) : v ? `in the ${v}` : 'on the ground' }
 
-  #goods(b: Built, h: Heap, more: string[] = []) { return list([...Object.entries(h.has).map(([k, o]) => { const damp = hangsOn(b) || k.startsWith('dried ') ? dampOf(k, o, true) : '', smells = o.old > 0.7 && !!stuff(k).food; return damp && !(k.startsWith('dried ') && damp === 'hard and dry') && !(smells && damp.startsWith('still fresh')) ? `${some(o.n, k)} (${damp}${smells ? ', and they smell old' : ''})` : grows('sense') && hangsOn(b) && fuelIn(k) > 0 && !stuff(k).food && o.wet <= 0.1 ? `${some(o.n, k)} (dry)` : noted(k, o) }), ...more]) }
+  #goods(b: Built, h: Heap, more: string[] = []) { return list([...Object.entries(h.has).map(([k, o]) => { const damp = hangsOn(b) || k.startsWith('dried ') ? dampOf(k, o, true) : '', smells = o.old > 0.7 && !!stuff(k).food; return damp && !(k.startsWith('dried ') && damp === 'hard and dry') && !(smells && damp.startsWith('still fresh')) ? `${some(o.n, k)} (${damp}${smells ? ', and they smell old' : ''})` : b.store ? `${some(o.n, k)} (${howWet(o.wet)})` : grows('sense') && hangsOn(b) && fuelIn(k) > 0 && !stuff(k).food && o.wet <= 0.1 ? `${some(o.n, k)} (dry)` : noted(k, o) }), ...more]) }
   /** One line of all that he sees round him. */
   tells(b: Built, h: Heap) { return `${big(inOn(b, called(b), this.#s.built))}: ${this.#goods(b, h)}.` }
   /** What he sees in or on the thing that he looks at. */
@@ -350,7 +351,7 @@ export class Stores {
     if (b.site) { const h = homesOf(this.#s.built).find(h => h.id === b.site), c = h && carries(h), up = c && [c.what, 'cover', 'roof', 'floor'].includes(b.what) ? this.#heapOf(c) : undefined; return up ? ` ${big(inOn(c!, '', this.#s.built))} ${many(Object.fromEntries(Object.entries(up.has).map(([k, o]) => [k, o.n]))) ? 'hang' : 'hangs'} ${this.#goods(c!, up)}.` : '' }
     if (b.held || !roomIn(b)) return ''
     const h = this.#heapOf(b), on = inOn(b, '').startsWith('on') ? 'on' : 'in', verb = hangsOn(b) ? 'hang' : 'lie', p = placeAt(this.#s.built, { x: b.x, z: b.z, in: b.id })
-    const finds = this.#finds(b), rain = rainAt(this.#now, this.#s) * p.rain > 0.05 ? ' The rain falls on it.' : ''
+    const finds = this.#finds(b), rain = rainAt(this.#now, this.#s) * p.rain > 0.05 ? (b.store && p.rain < 0.5 ? ' It rains, and the water runs off the cover.' : ' The rain falls on it.') : ''
     if (!h) return finds.length ? ` ${big(on)} it ${finds.length > 1 ? 'lie' : 'lies'} ${list(finds)}.${rain}` : ` Nothing ${verb}s ${on} it.${p.cool > 0.5 ? COOL : ''}`
     const have = Object.fromEntries(Object.entries(h.has).map(([k, o]) => [k, o.n])), dry = hangsOn(b) && Object.keys(have).some(k => k.startsWith('dried ')) && !Object.keys(have).some(driesUp) && !Object.values(h.has).some(o => o.wet > 0.3)
     return ` ${big(on)} it ${many(have) || finds.length ? verb : `${verb}s`} ${this.#goods(b, h, finds)}.${dry ? ` The food there is hard and dry.` : ''}${rain}${p.cool > 0.5 ? COOL : ''}`

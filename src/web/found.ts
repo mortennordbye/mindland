@@ -12,6 +12,7 @@ import { design, done, HIGH, homeAt, homesOf, HU, HV, level, local, outOf, stand
 import { amountAt, sourceOf, sourcesNear } from '../shared/nature.ts'
 import { otherAt } from '../shared/other.ts'
 import { does, partsIn } from '../shared/own.ts'
+import { coverIn, isStack, STACK } from '../shared/stack.ts'
 import { beingAt, BODY } from '../shared/pets.ts'
 import { poseAt, type State, type View } from '../shared/state.ts'
 import { stuff } from '../shared/craft.ts'
@@ -36,6 +37,7 @@ function sizeOf(b: Built): [w: number, d: number, high: number] {
   if (b.what === 'figure') { const hard = Object.keys(partsIn(b)).some(k => stuff(k).hard || (stuff(k).sticky ?? 0) > 0.5), n = Math.min(7, Math.max(3, b.mix.body?.n ?? 3)); return b.mix.body?.need === 0 ? [w * 1.6, d * 1.6, 0.25] : hard ? [0.4, 0.4, 0.3 + 0.11 * n] : [w, d, 0.95] }
   if (b.what === 'latrine') return [w, d, b.mix.screen ? 1.3 : 0.3]
   if (b.what !== 'own') return [w, d, Math.max(highOf(b), TALL[b.what] ?? 0)]
+  if (isStack(b)) return [STACK.w + 0.2, STACK.d + 0.2, coverIn(b.mix.body?.parts ?? {}) ? 0.85 : 0.7] // its cover reaches out over the wood
   const o = does(b)
   if (b.haul) return [w * 1.5, d * 2, 0.6]
   if (o.over) return [0.9, 0.9, 1.3]

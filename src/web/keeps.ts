@@ -5,11 +5,12 @@ import type { Built, Goods } from '../shared/made.ts'
 import { hooks } from '../shared/hung.ts'
 import { isDried, isUnder } from '../shared/store.ts'
 import { OVER } from '../shared/clothes.ts'
-import { DRY, piece, tieColour } from './goods.ts'
+import { coverIn, openIn, STACK } from '../shared/stack.ts'
+import { DRY, FROND, LEAF, piece, REED, STRAW, tieColour } from './goods.ts'
 import { farmed, harvestOf } from './harvest.ts'
 import { kindPiece, sizeOf } from './newkind.ts'
 import { madeOf, tieOf } from './home.ts'
-import { BARK, DARK, turned, type Parts, type V3 } from './parts.ts'
+import { BARK, DARK, turned, WOOD, type Parts, type V3 } from './parts.ts'
 
 const H = Math.PI / 2, STRING = 0xb59a6c, DOWN = 0.3, MOST = 14, ALL = 34 // pieces of one kind, and of all kinds: more is not seen as more
 /** One bar or line that things hang from. sag: how much lower its middle is. */
@@ -141,4 +142,64 @@ function drape(o: Parts, [x, y, z]: V3, what: string) {
   const wide = OVER[what] ? 0.5 : 0.3, long = OVER[what] ? 0.42 : 0.28, g = new THREE.PlaneGeometry(wide, 2 * long, 8, 14), a = g.attributes.position!
   for (let i = 0; i < a.count; i++) { const u = a.getX(i), v = a.getY(i), d = Math.abs(v); a.setXYZ(i, u, 0.014 - Math.max(0, d - 0.02), Math.sign(v) * Math.min(0.02, d) + Math.sign(v) * 0.018 * Math.sin(u * 22) * Math.min(1, d * 6)) }
   g.computeVertexNormals(); o.plain(g, what.startsWith('woven') ? 0xa9985a : 0xc9b893, [x, y, z])
+}
+
+// ---- the wood stack. Its back is to the wall, and the cut ends look to the front
+
+const SU = STACK.w / 2 - 0.1, SV = STACK.d / 2 - 0.13, BACK = 0.74, FRONT = 0.52, UNDER = 0.07 // half of the way between its uprights, how high they stand, and the wood that it lies on
+/** A piece of wood with both ends cut, from p along z. From far away it has few sides, but never an open end. */
+function split(o: Parts, r: number, l: number, [x, y, z]: V3, colour: V3, yaw: number) {
+  if (!o.fine) return o.branch(r, l, [x + yaw * l / 2, y, z - l / 2], colour, [H, 0, -yaw])
+  o.rnd()
+  const n = o.fine === 1 ? 5 : 4, g = new THREE.CylinderGeometry(r, r, l, n, 1), uv = g.attributes.uv!, skin = (n + 1) * 2
+  for (let i = 0; i < skin; i++) uv.setXY(i, uv.getX(i) * 0.35 + x, uv.getY(i) * l)
+  o.put('wood', g, colour, [x, y, z], [H, 0, -yaw], false, 0.28, i => (i < skin ? WOOD.bark : WOOD.cut))
+}
+/** Four uprights, the wood under the rows, and a low cover that falls to the front. Each part as he had it: no two are as long, and none is straight. */
+export function stack(o: Parts, b: Built) {
+  const h = b.mix.body?.parts ?? {}, cover = coverIn(h), tie = tieColour(h.rope ? 'rope' : h.vine ? 'vine' : 'grass'), thick = (h.stick ?? 0) >= 4 ? 0.024 : 0.036, lean = [0.05, -0.03, 0.02, 0.06]
+  const top = (i: number): V3 => { const s = i % 2 ? 1 : -1, back = i < 2; return [s * SU + lean[i]!, (back ? BACK : FRONT) * (cover ? 1 : [0.72, 0.8, 0.94, 0.78][i]!), (back ? -SV : SV) + lean[3 - i]! * 0.5] }
+  if ((h['flat stone'] ?? 0) >= 2) for (let i = 0; i < Math.min(6, h['flat stone']!); i++) o.stone(0.13, [((i % 3) - 1) * 0.44 + o.rr(-0.04, 0.04), 0.02, i < 3 ? 0.18 : -0.2], 0.3)
+  else for (const [i, z] of [0.2, -0.22].entries()) { const r = h.log ? 0.07 : h.pole ? 0.042 : 0.03; if (h.log || h.pole || i * 2 < (h.stick ?? 0)) o.pole([-SU - 0.12 - 0.07 * i, r * 0.6, z + 0.03], [SU + 0.16 - 0.1 * i, r * 0.6, z - 0.02], r, DARK) }
+  for (let i = 0; i < 4; i++) { const [x, y, z] = top(i); o.pole([x - lean[i]! * 1.4, -0.2, z], [x, y + 0.05 + 0.03 * (i % 3), z], thick * (1 + 0.16 * (i % 2)), BARK) }
+  if (!cover) return
+  // Two bars, sticks across them, and the cover in rows, the lower one first.
+  for (const [i, k] of [[0, 1], [2, 3]] as const) { const a = top(i), c = top(k); o.pole([a[0] - 0.14, a[1], a[2] + 0.03], [c[0] + 0.11, c[1] + 0.02, c[2] + 0.03], 0.02, BARK); for (const p of [a, c]) o.lash([p[0], p[1], p[2] + 0.015], [1, 0, 0], [0, 1, 0], 0.022, 0.026, tie, 2, 0.03) }
+  const z0 = -SV - 0.13, z1 = SV + 0.2, fall = (BACK - FRONT) / (2 * SV), at = (x: number, z: number, up: number): V3 => [x, BACK + 0.03 - fall * (z + SV) + up, z], tilt = Math.atan(fall), long = Math.hypot(z1 - z0, fall * (z1 - z0))
+  for (let i = 0; i < 4; i++) { const x = (i - 1.5) * 0.37 + lean[i]!; o.pole(at(x, z0 + 0.02 * i, 0.01), at(x + lean[3 - i]!, z1 - 0.03 * i, 0.01), 0.015, BARK) }
+  const bark = cover.of === 'bark' || cover.of === 'board', ROWS = bark ? 2 : 3, m = Math.max(1, Math.round(Math.min(bark ? 8 : 18, cover.n * (bark ? 1.4 : 2.6)) / ROWS)), colours = cover.of === 'reed' ? REED : cover.of === 'grass' ? STRAW : cover.of === 'fern' ? FROND : LEAF
+  // Each row is full. What the weather took, or what he never had, is missing in step with the words for it, and not by chance.
+  const holds = (i: number) => ((i + 1) * 0.618034) % 1 + 0.4 * Math.floor(i / m) // the lower edge goes first: there no other row lies over it
+  const order = Array.from({ length: ROWS * m }, (_, i) => i).sort((a, b) => holds(a) - holds(b)), { much } = openIn(b), gone = new Set(order.slice(0, Math.ceil(much * order.length)))
+  for (let i = 0; i < ROWS * m; i++) {
+    const row = Math.floor(i / m), k = i % m, wide = (STACK.w + 0.16) / m, x = (k + 0.5 - m / 2) * wide + o.rr(-0.03, 0.03), yaw = o.rr(-0.09, 0.09), half = long * (bark ? 0.6 : 0.5), from = z1 - 0.03 - (row + 1) * (z1 - z0) / ROWS
+    if (gone.has(i)) continue
+    if (bark) o.bark(wide * 1.14, half, at(x, row ? z0 + half * 0.46 : z1 - half * 0.46, 0.045 + 0.035 * row), [-H + tilt, 0, yaw], [1.0, 0.76, 0.56], false)
+    else o.with(() => o.thatch(wide * 1.25, half * (row ? 1.05 : 0.95), at(x, from, 0.035 + 0.022 * row), [-H + tilt, 0, yaw], colours, 24))
+  }
+  // Something heavy lies on it, so that the wind does not take it.
+  o.pole(at(-SU - 0.12, -0.13, 0.1), at(SU + 0.04, -0.08, 0.1), 0.02, BARK); if (h['flat stone'] || h.stone) o.stone(0.09, at(0.3, -0.05, 0.13), 0.5)
+}
+/** The wood in it: each piece that is there, as thick as such a piece is, the thick ones below. */
+export function stacked(o: Parts, has: Goods) {
+  const n = (k: string) => Math.round(has[k]?.n ?? 0), wide = 2 * SU - 0.07
+  let y = UNDER
+  for (let i = 0, m = Math.min(16, n('pole')); i < m; i++) { const row = Math.floor(i / 6), k = i % 6; o.pole([-0.85 + o.rr(-0.06, 0.06), y + 0.042 + row * 0.075, (k - 2.5) * 0.092 + (row % 2) * 0.03], [0.85 + o.rr(-0.06, 0.06), y + 0.042 + row * 0.075, (k - 2.5) * 0.092], 0.04 + o.rr(-0.006, 0.006), BARK) }
+  y += Math.ceil(Math.min(16, n('pole')) / 6) * 0.078
+  /** Each piece rolls down to where it lies lowest between those that are there, so the thick ones are below, and what is not full is higher at one side. */
+  const lies: { x: number; y: number; r: number }[] = [], tones: V3[] = [[2.6, 1.6, 0.92], [2.25, 1.35, 0.76], [3.0, 1.9, 1.1], [2.45, 1.45, 0.8], [2.55, 1.75, 1.1]] // warm and light: under the cover only the blue of the sky falls on it
+  const roll = (m: number, r0: number, l: number, vary: number) => {
+    for (let i = 0; i < m; i++) {
+      const r = r0 * (1 + o.rr(-vary, vary)), room = wide / 2 - r, push = o.rr(0, 0.05)
+      let best = { x: 0, y: Infinity, is: Infinity }
+      for (let k = 0; k <= 60; k++) { const x = room * (k / 30 - 1); let up = y + r; for (const p of lies) { const d = Math.abs(p.x - x), R = p.r + r; if (d < R) up = Math.max(up, p.y + Math.sqrt(R * R - d * d)) } const is = up + (0.1 + push) * (x + room) * 0.6; if (is < best.is) best = { x, y: up, is } }
+      lies.push({ x: best.x, y: best.y, r })
+      split(o, r, l * o.rr(0.92, 1.06), [best.x, best.y, o.rr(-0.04, 0.05)], tones[i % 5]!, o.rr(-0.045, 0.045))
+    }
+  }
+  roll(Math.min(5, n('log')), 0.09, 0.96, 0.12)
+  roll(Math.min(84, n('stick')), 0.0265, 0.75, 0.25)
+  for (const p of lies) y = Math.max(y, p.y + p.r)
+  for (let i = 0, m = Math.min(12, n('board')); i < m; i++) o.board(0.15, 0.028, 0.85, [((i % 6) - 2.5) * 0.17, y + 0.015 + Math.floor(i / 6) * 0.03, o.rr(-0.04, 0.04)])
+  for (let i = 0, m = Math.min(6, n('bark')); i < m; i++) o.bark(0.24, 0.5, [((i % 4) - 1.5) * 0.25, y + 0.02 + 0.02 * i, o.rr(-0.06, 0.06)], [-H, 0, o.rr(-0.2, 0.2)], [0.95, 0.68, 0.5], false)
 }

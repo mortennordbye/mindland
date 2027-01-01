@@ -20,6 +20,9 @@ import { Gait } from '../src/web/gait.ts'
 import { readAnimal } from '../src/web/animals.ts'
 import { Raccoon } from '../src/web/raccoon.ts'
 import { tell } from '../src/web/told.ts'
+import { stack } from '../src/web/keeps.ts'
+import { Parts } from '../src/web/parts.ts'
+import { STACK } from '../src/shared/stack.ts'
 
 const NOW = Date.UTC(2027, 0, 1) + 10 * HOUR
 function life(t: TestContext) {
@@ -191,4 +194,20 @@ test('a press works again after a menu or another window kept the end of the one
     say(canvas, 'pointerdown', 7); say(page, 'blur'); press(); assert.equal(looks, 3, 'another window')
     say(canvas, 'pointerdown', 2); press(3); assert.equal(looks, 3, 'two fingers are no press')
   } finally { g.addEventListener = had.add; g.document = had.doc }
+})
+
+test('a wood stack says what wood lies in it, how dry that is and how its cover is, and the ring fits it', t => {
+  const { w, s, scene } = life(t), p = at(-3, -4, 1.2), parts = { stick: 4, grass: 5, pole: 2 }, b = made(w, 'own', p, { name: 'wood stack', store: 'wood', how: 'tie', mix: mix('grass', 11, parts) }), tells = () => says(scene(), { of: `built:${b.id}`, x: 0, y: 0, z: 0, r: 0 })
+  assert.deepEqual(tells(), ['Wood stack', 'He keeps his wood in it', 'No wood lies in it now.', 'Long grass lies over it, tied with more of it.', 'Made of 2 poles, 4 sticks and 5 bunches of long grass.', 'Made on day 8.'])
+  s.heaps.push({ id: 'h1', x: b.x, z: b.z, in: b.id, has: { stick: { n: 12, old: 0, wet: 0 }, log: { n: 2, old: 0, wet: 0.8 } } })
+  const change = (more: Partial<Built>) => { s.built = s.built.map(o => (o.id === b.id ? { ...o, ...more } : o)) }; change({ wear: 0.4 })
+  assert.deepEqual(tells()!.slice(2, 4), ['In it: 12 sticks (dry) and 2 logs (wet).', 'Long grass lies over it, tied with more of it. There are holes in it.'])
+  s.heaps[0]!.has.stick!.n = 90; assert.match(tells()![2]!, / It is full\.$/)
+  change({ mix: mix('stick', 4) }); assert.deepEqual(tells()!.slice(3), ['Nothing lies over the wood.', 'Made of 4 sticks.', 'Made on day 8. A little worn.']); change({ mix: mix('grass', 11, parts), wear: 0 })
+  // Each press on what one sees of it finds it: the wood, the ends and the cover. What is beside it or over it is not the stack.
+  const o = new Parts(1, 2); o.begin({ ...b, turn: 0 }, new THREE.Matrix4()); stack(o, b); const box = new THREE.Box3(); for (const g of o.all().values()) { g.computeBoundingBox(); box.union(g.boundingBox!) }
+  const ring = stillAt(scene(), { of: `built:${b.id}`, x: 0, y: 0, z: 0, r: 0 })!, from = on(s, { x: p.x - 3, z: p.z + 2 }, 1.6), press = (u: number, up: number, v: number) => found(scene(), look(from, [b.x + u, standing(s.built, b.x, b.z) + up, b.z + v]))?.of
+  assert(ring.r * 2 > STACK.w && ring.r * 2 < (box.max.x - box.min.x) * 1.15, `${ring.r} ${box.max.x - box.min.x}`); assert(Math.abs(ring.y - standing(s.built, b.x, b.z) - box.max.y / 2) < 0.12, `${box.max.y}`)
+  for (const [u, up, v] of [[0, 0.3, 0.2], [-0.55, 0.3, 0.3], [0.55, 0.3, 0.3], [0, 0.72, 0], [-0.5, 0.7, -0.3]] as const) assert.equal(press(u, up, v), `built:${b.id}`, `${u} ${up} ${v}`)
+  for (const [u, up, v] of [[0, 1.3, 0], [-1.3, 0.1, 0]] as const) assert.notEqual(press(u, up, v), `built:${b.id}`, `${u} ${up} ${v}`)
 })

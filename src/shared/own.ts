@@ -4,6 +4,7 @@
  */
 import { list, namesIn, nothing, NOTHING, plainOf, shelterFrame, stuff, stuffIn, toDry, type Action, type Have } from './craft.ts'
 import type { Built } from './made.ts'
+import { stackWords } from './stack.ts'
 
 /** The acts that put things together. */
 const JOINS: Partial<Record<Action, string>> = { tie: 'tied together', hang: 'tied together so that they hang', weave: 'woven into each other', stack: 'laid one on the other', lean: 'leaned against each other', press: 'pressed together', plant: 'set into the earth', dig: 'set into the earth', spread: 'laid over each other' }
@@ -141,6 +142,7 @@ export const gripWords = (grip: number) => (grip >= 0.7 ? 'It holds tight.' : gr
 export const plainName = (act: Action, h: Have) => { const [k = 'stick'] = Object.entries(h).sort((a, b) => Number(binds(a[0]) >= 1) - Number(binds(b[0]) >= 1) || b[1] * stuff(b[0]).kg - a[1] * stuff(a[0]).kg).map(o => o[0]), of = plainOf(k); return `${act === 'weave' ? 'weave' : act === 'press' ? 'lump' : act === 'stack' || act === 'spread' ? 'heap' : act === 'lean' ? 'cone' : UP.has(act) ? 'mark' : 'bundle'} of ${of}` }
 /** What he sees when he looks closely. Only what the eye and the paw can tell. */
 export function lookWords(b: Built): string {
+  if (b.store) return stackWords(b)
   const d = does(b), h = partsIn(b)
   return [
     madeWords(b.how ?? 'tie', h), b.haul === 'sled' ? 'Two smooth poles lie under it, one on each side.' : b.haul && 'It stands on two round slices of wood, and it rolls when you push it.', gripWords(gripOf(b) * (1 - 0.6 * b.wear)), d.edge && 'There is a sharp edge on it.', d.far && 'It is longer than you are.', d.room && 'There is room inside it, and small things stay in it.', d.over > 0 && 'It is wide above, and the ground under it lies in the shade.',
