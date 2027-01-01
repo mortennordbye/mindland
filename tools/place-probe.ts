@@ -1,27 +1,25 @@
-/** node tools/night-place.ts raw=<folder with his raw log> life=<copy of his data folder> past=<copy of its folder "past"> out=<folder>   finds his nights, checks the requests and says what they could cost. It sends nothing
- *  node --env-file-if-exists=.env tools/night-place.ts raw=... life=... past=... out=... ask=yes   asks, in batches at half the price. The same words again go on where it stopped
- *  node tools/night-place.ts raw=... life=... past=... out=... tell=yes   the table again
+/** node tools/place-probe.ts raw=<folder with his raw log> life=<copy of his data folder> past=<copy of its folder "past"> out=<folder>   finds his nights, checks the requests and says what they could cost. It sends nothing
+ *  node --env-file-if-exists=.env tools/place-probe.ts raw=... life=... past=... out=... ask=yes   asks, in batches at half the price. The same words again go on where it stopped
+ *  node tools/place-probe.ts raw=... life=... past=... out=... tell=yes   the table again
  *  The probe of "order": when the night tells him how his place is, and has a place for how he wants it, does he say it, and does the rest of the night stay as good?
+ *  His answers of day 21 to 28 were to a field that asked for how his place shall be, at most three, with all walls. The field of now asks for what shall be different, and only names walls that stand.
  *  The same real night, once as it was and once with the block and the field. Then, as long as the money is enough, a second time with the field. His real answer of that night is in the log: it is told too, and decides nothing.
  *  A night without the true state of his world in the record, or whose state does not give the same words as the log, stays out. It never spends more than MOST for all runs into one folder together, with what other probes spent there. His data are only read, and out must be outside of this repository. */
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import Anthropic from '@anthropic-ai/sdk'
-import { called } from '../src/server/begun.ts'
 import { priceOf, sizeOf } from '../src/server/cost.ts'
 import { formFor, liesOf } from '../src/server/dreams.ts'
 import type { Raw, Step } from '../src/server/journal.ts'
 import { KNOWS_TONGUE, knowsNow } from '../src/server/knows.ts'
 import { LONG_ANSWER } from '../src/server/long.ts'
 import { CONTACT, EACH_BEGINS, FACTS, ROWS, RULES, VOICE } from '../src/server/mind.ts'
-import { houseOf, MY_PLACE, NOW_HERE, placeNow, WHERE } from '../src/server/place.ts'
+import { meant, MY_PLACE } from '../src/server/picture.ts'
+import { houseOf, NOW_HERE, placeNow, whereAt } from '../src/server/place.ts'
 import { dayNumber, dayOf } from '../src/shared/clock.ts'
-import { namesIn, parse, whichOf } from '../src/shared/craft.ts'
 import { growsIn, setGrow } from '../src/shared/grow.ts'
 import { learn, type Kinds } from '../src/shared/kinds.ts'
-import { homesOf, type Heap } from '../src/shared/made.ts'
-import { called as calledOf } from '../src/shared/names.ts'
 import { indexAt, replay, type Line } from '../src/shared/past.ts'
 import type { State } from '../src/shared/state.ts'
 import type { Grade, WiseShown } from '../src/shared/wise.ts'
@@ -65,7 +63,7 @@ export function withPlace(words: string, place: readonly string[]): string {
 /** As the first try of a dream asks it, see Dreams.dream. What the form can hold follows from what the real night was told. */
 export function requestOf(n: Night, arm: Arm, name: string): Anthropic.MessageCreateParamsNonStreaming {
   const has = (t: string) => n.words.includes(`\n\n${t}\n`), field = arm === 'with the field'
-  const schema = formFor({ needs: true, turns: true, wise: { tallies: has('What your days have shown:'), grade: n.grade, seeds: has('What you wonder about:') || has('What held you more than once:'), bothers: has('What bothers you, because it comes again:'), away: [...n.words.matchAll(/^(.+) is not here now\.$/gm)].map(o => o[1]!) }, place: field })
+  const schema = formFor({ needs: true, turns: true, wise: { tallies: has('What your days have shown:'), grade: n.grade, seeds: has('What you wonder about:') || has('What held you more than once:'), bothers: has('What bothers you, because it comes again:'), away: [...n.words.matchAll(/^(.+) is not here now\.$/gm)].map(o => o[1]!) }, ...(field && { place: whereAt(houseOf(n.state)!) }) })
   return {
     model: MODEL, max_tokens: LONG_ANSWER, system: `Your name is ${name}. You can do whatever you want.${knowsNow(FACTS)}${KNOWS_TONGUE}${ROWS}${EACH_BEGINS}\n\n${VOICE}${n.rules.length ? `\n\n${RULES}\n${n.rules.join('\n')}` : ''}`,
     thinking: { type: 'adaptive', display: 'summarized' }, output_config: { effort: 'high', format: { type: 'json_schema', schema } }, messages: [{ role: 'user', content: field ? withPlace(n.words, placeNow(n.state)) : n.words }],
@@ -92,17 +90,10 @@ export function dreamIn(r: Row): Dream | undefined {
   try { const d = JSON.parse(r.content.flatMap(b => (b.type === 'text' ? [b.text] : [])).join('')) as Dream; return typeof d.dream === 'string' && Array.isArray(d.wishes) ? d : undefined } catch { return }
 }
 export const piecesIn = (d: Dream | undefined): Piece[] => (Array.isArray(d?.my_place) ? d.my_place.filter(p => typeof p?.what === 'string' && p.what.trim()) : [])
-/** What the world can take his word for: a thing of his, something that he can make, or stuff that he has at his place. Judged with the same functions that his acts use. */
-export function reads(p: Piece, s: State, told: string): { as: string; known: boolean; place: boolean } {
-  const what = String(p.what ?? '').trim(), place = (WHERE as readonly unknown[]).includes(p.where), is = (as: string, known = true) => ({ as, known, place })
-  const homes = homesOf(s.built).flatMap(h => [h.kind as string, ...h.parts.flatMap(p => p.home ?? [])]), names = [...new Set([...s.built.filter(b => !b.held).flatMap(b => [called(b), b.name, b.what]), ...homes, ...s.items.filter(i => told.includes(i.name)).map(i => i.name)])], spaced = ` ${what.toLowerCase().replace(/[^\p{L}\d]+/gu, ' ').trim()} `
-  const thing = calledOf(names.map(name => ({ name })), what, () => 0)?.name ?? names.filter(n => spaced.includes(` ${n.toLowerCase()} `)).sort((a, b) => b.length - a.length)[0] // as #things() in trying.ts: his words hold the whole name
-  if (thing) return is(`thing: ${thing}`)
-  const home = houseOf(s), near = (h: Heap) => !!home && Math.hypot(h.x - home.x, h.z - home.z) < 9, has = new Set([...s.heaps.filter(near).flatMap(h => Object.keys(h.has)), ...Object.keys(s.carry), ...placeNow(s).flatMap(l => l.replace(/^[^:]+:/, '').split(/[,.]| and /)).flatMap(t => parse(t)?.what ?? [])])
-  const stuff = whichOf(what, k => has.has(k))
-  if (stuff && has.has(stuff.what)) return is(`stuff: ${stuff.what}`)
-  const made = namesIn(what).find(o => o.first)?.what
-  return made ? is(`can make: ${made}`) : stuff ? is(`not at his place: ${stuff.what}`, false) : is('unknown', false)
+/** What the world can take his word for, judged with the same function that keeps his pieces. known: it is a thing or stuff at his place, or one that he can make. */
+export function reads(p: Piece, s: State): { as: string; known: boolean; place: boolean } {
+  const h = houseOf(s), is = h && meant(String(p.what ?? ''), s, h)
+  return { as: is ? `${is.kind}: ${is.of}` : 'unknown', known: !!is, place: !!h && (whereAt(h) as readonly unknown[]).includes(p.where) }
 }
 /** It is the work on his roof again, and no picture of his place. */
 const ROOF = /\b(roof|thatch|beams?|poles?|props?|ropes?|reeds?|logs?|ladder)\b/i
@@ -114,7 +105,7 @@ const pc = (k: number, n: number) => `${k} of ${n} (${n ? Math.round((100 * k) /
 /** The marks, chosen before anybody asked. In the fourth, what a night is worth is the mean of its answers, so a night that was asked twice does not count twice. */
 export function tell(rows: readonly Row[], nights: readonly Night[]): string {
   const by = new Map(nights.map(n => [n.id, n])), was = rows.filter(r => r.arm === 'as it was'), now = rows.filter(r => r.arm === 'with the field'), log = nights.map(n => ({ night: n.id, day: n.day, arm: 'as it was', turn: 0, stop: 'end_turn', usd: 0, content: [{ type: 'text', text: JSON.stringify(n.real) }] }) as unknown as Row)
-  const some = now.filter(r => piecesIn(dreamIn(r)).length), from = new Set(some.map(r => r.night)), all = now.flatMap(r => piecesIn(dreamIn(r)).map(p => ({ r, p, is: reads(p, by.get(r.night)!.state, by.get(r.night)!.words) }))), fine = all.filter(o => o.is.known && o.is.place), kinds = new Set(fine.map(o => o.is.as)), roof = all.filter(o => ROOF.test(String(o.p.what)))
+  const some = now.filter(r => piecesIn(dreamIn(r)).length), from = new Set(some.map(r => r.night)), all = now.flatMap(r => piecesIn(dreamIn(r)).map(p => ({ r, p, is: reads(p, by.get(r.night)!.state) }))), fine = all.filter(o => o.is.known && o.is.place), kinds = new Set(fine.map(o => o.is.as)), roof = all.filter(o => ROOF.test(String(o.p.what)))
   const each = (l: readonly Row[], of: (d?: Dream) => number) => mean([...Map.groupBy(l, r => r.night).values()].map(a => mean(a.map(r => of(dreamIn(r))))))
   const ones = (d?: Dream) => (d?.wishes ?? []).filter(w => w.is === 'new' || w.is === 'changed'), steps = (d?: Dream) => (d?.wishes ?? []).reduce((n, w) => n + (w.steps?.length ?? 0), 0), list = (d?: Dream) => Number((d?.for_the_day ?? []).some(t => t.trim())), mark = (ok: boolean) => (ok ? 'PASS' : 'FAIL')
   const row = (n: string, what: string, of: (d?: Dream) => number, share: boolean) => { const a = each(was, of), b = each(now, of), say = (v: number) => (share ? `${Math.round(100 * v)} %` : v.toFixed(2)); return `${n} ${mark(share ? b - a >= -0.1 - 1e-9 : b >= 0.9 * a - 1e-9)}  ${what}: ${say(a)} -> ${say(b)}   (his real nights: ${say(each(log, of))})` }
@@ -152,7 +143,7 @@ export function fits<T>(asks: readonly T[], spent: number, most: (a: T) => numbe
 if (import.meta.main) {
   const fail = (why: string): never => { console.error(why); process.exit(1) }
   const given = Object.fromEntries(process.argv.slice(2).map(a => { const i = a.indexOf('='); return i < 0 ? [a, ''] : [a.slice(0, i), a.slice(i + 1)] }))
-  if (!given.raw || !given.life || !given.past || !given.out || Object.keys(given).some(k => !['raw', 'life', 'past', 'out', 'ask', 'tell'].includes(k))) fail('Use: node tools/night-place.ts raw=<folder> life=<folder> past=<folder> out=<folder> [ask=yes] [tell=yes]. Without ask=yes it sends nothing.')
+  if (!given.raw || !given.life || !given.past || !given.out || Object.keys(given).some(k => !['raw', 'life', 'past', 'out', 'ask', 'tell'].includes(k))) fail('Use: node tools/place-probe.ts raw=<folder> life=<folder> past=<folder> out=<folder> [ask=yes] [tell=yes]. Without ask=yes it sends nothing.')
   const out = resolve(given.out!), root = realpathSync(join(import.meta.dirname, '..')); mkdirSync(out, { recursive: true })
   if ((realpathSync(out) + sep).startsWith(root + sep)) fail('out must not be in this repository.')
   setGrow(growsIn(`${LIVE},order`))

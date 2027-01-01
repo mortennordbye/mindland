@@ -393,13 +393,13 @@ export class Mind {
   #knocksOff(calls: readonly Call[], self: readonly string[]) {
     const { world, memory: { will, wishes } } = this.#o, c = calls.find(c => c.name === 'sleep'), lived = this.#lived, now = world.now()
     if (!c || !this.#days || !grows('evening') || lived === undefined) return
-    wishes.keeps(this.#days.names((c.input as Record<string, unknown> | null)?.[TOMORROW], will.later(now, self), world.state, now, lived, wishes.open, wishes.front)?.wish)
+    wishes.keeps(this.#days.names((c.input as Record<string, unknown> | null)?.[TOMORROW], will.later(now, self), world.state, now, lived, wishes.open, wishes.front, t => world.grown.by('order', p => p.named(t)))?.wish)
   }
   /** The work that he named leads his day: once each morning, and not before his food, warmth or an illness. */
   #leads() {
     const { world, memory: { wishes } } = this.#o, s = world.state, now = world.now(), lived = this.#lived
     if (!this.#days || lived === undefined || !grows('evening')) return
-    const job = this.#days.looks(s, now, lived, id => wishes.find(id)), { needs } = world.grown
+    const job = this.#days.looks(s, now, lived, id => wishes.find(id), id => world.grown.by('order', p => p.over(id))), { needs } = world.grown
     wishes.keeps(job?.wish)
     if (!job || job.wish === undefined || !isDue(job, now) || job.led === dayOf(now) || this.#eats || needs?.quiet || s.body.sick || this.#presses) return
     const is = wishes.leads(lived)

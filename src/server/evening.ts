@@ -16,8 +16,8 @@ import { where } from './sights.ts'
 import { brief, type Wish } from './wishes.ts'
 import { jobFor, PLACES, refuses } from './chosen.ts'
 
-/** The work that he named for a day, in his words. lived: when he last did something for it, in the time of his life. wish, step: what it belongs to. told: the last day on which he heard it. led: the last day on which its wish came in front for it. did: so many things he had done of it. */
-export type Job = { text: string; at: number; lived: number; wish?: number; step?: string; told?: number; led?: number; did?: number }
+/** The work that he named for a day, in his words. lived: when he last did something for it, in the time of his life. wish, step: what it belongs to. piece: what he wants at his place, see picture.ts, when his words name it. told: the last day on which he heard it. led: the last day on which its wish came in front for it. did: so many things he had done of it. */
+export type Job = { text: string; at: number; lived: number; wish?: number; step?: string; piece?: number; told?: number; led?: number; did?: number }
 const MORNING = 4, DUSK = 17, FIRE = 4 // hours of his clock, and metres
 export const HOLDS = 2 * DAY // so long a job stays when he does nothing for it
 
@@ -35,9 +35,9 @@ export const jobDay = (now: number): number => dayOf(now) + (hourOf(now) < LIGHT
 /** Its day has begun. */
 export const isDue = (j: Job, now: number): boolean => dayOf(now) > jobDay(j.at) || (dayOf(now) === jobDay(j.at) && hourOf(now) >= MORNING)
 /** A new job with the wish that it is for. The same words again keep the time that counts. */
-export function jobOf(text: string, now: number, lived: number, open: readonly Wish[], front?: Wish): Job {
+export function jobOf(text: string, now: number, lived: number, open: readonly Wish[], front?: Wish, piece?: number): Job {
   const w = jobFor(text, open, front), step = w?.plan?.find(s => !s.done && !s.gone && (alike(s.text, text) || alike(text, s.text)))?.text
-  return { text, at: now, lived, ...(w && { wish: w.id }), ...(step && { step }) }
+  return { text, at: now, lived, ...(w && { wish: w.id }), ...(step && { step }), ...(piece !== undefined && { piece }) }
 }
 
 const BUILDS = /^(?:(?:(?:go|carry|keep) on (?:with|building|tying|laying)|work (?:more )?on|continue(?: with)?|start(?: with)?|build|finish|complete|make|set(?: up)?|raise|put up|tie|lay|bind|lash|fasten|close|cover)\s+)?(?:(?:the|my) )?(?:(?:rest|last part|other part) of )?/i, MANY = /\b(?:each|every|all|both|more|two|three|four|five|six|\d+)\b/i
