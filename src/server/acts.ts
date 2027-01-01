@@ -275,7 +275,7 @@ export class Acts {
     if (steps) {
       const had = !!w.plan
       wishes.plan(w, steps, true, lived); this.#mind.marks(w)
-      if (steps.length) { this.#mind.planned(this.#o.world.now()); out.push(`You have ${had ? 'another plan' : 'a plan'} for it now, and it is what you work on.${steps.length > MOST_STEPS ? ` Your head holds ${MOST_STEPS} steps of a plan. The last ones are not in it.` : ''}`) } else if (had) out.push('You have no plan for it any more.')
+      if (steps.length) { this.#mind.planned(this.#o.world.now()); out.push(`You have ${had ? 'another plan' : 'a plan'} for it now${wishes.stuck(w) ? `. ${wishes.asItWas(w)}` : ', and it is what you work on.'}${steps.length > MOST_STEPS ? ` Your head holds ${MOST_STEPS} steps of a plan. The last ones are not in it.` : ''}`) } else if (had) out.push('You have no plan for it any more.')
     }
     if (done.length) {
       const now = wishes.stepsDone(w, done, lived === undefined ? undefined : { lived, why })
