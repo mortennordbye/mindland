@@ -3,7 +3,7 @@
  * Pure. The pile itself is a Heap with `for`, and an older version leaves that word alone.
  */
 import { DAY, HOUR } from '../shared/clock.ts'
-import { list, some, stuff } from '../shared/craft.ts'
+import { list, some, stuff, stuffIn } from '../shared/craft.ts'
 import { grows } from '../shared/grow.ts'
 import { homesOf, isStray, type Heap } from '../shared/made.ts'
 import { isLight } from '../shared/seasons.ts'
@@ -54,8 +54,23 @@ function open(s: Mine, w: Work, since: number | undefined): boolean {
   return all.some(b => b.left > 0) || (!all.length && young && !s.ways.some(o => (form === 'bed' ? /^bed/.test(o.key) : o.key === form) && o.at > since!))
 }
 const KEEPS = /\b(?:winter|stor\w+|keep\w*|kept|dry|lay by|laid by|later|sav\w+)\b/i
+/** Words that say nothing of a work, of a person or of another thing. */
+const PLAIN = /^(?:winter|stor\w+|keep\w*|kept|dry\w*|dried|lay\w*|laid|by|later|sav\w+|hold\w*|food|stuff|things?|supply|supplies|heaps?|piles?|for|the|an?|of|and|or|your|it|them|they|to|so|out|from|rain|snow|cold|wet|safe|always|waiting|ready|next|until|now|then|some|more|all|days?|times?|tomorrow|evening|what|s)$/i
+/** Does it only say that he lays it by? "The dog's spot, soft and dry", "Ada, when she comes later" and "the fence, later" say what it is for. What comes behind a place or a time does not count. */
+const lays = (why: string) => KEEPS.test(why) && why.replace(PLACE, '').split(/[,;.:]/)[0]!.split(/[^\p{L}]+/u).filter(Boolean).every(w => PLAIN.test(w) || !!stuffIn(w))
 /** Only with "order": he lays it by, and it is for no work. under: he wants it under his roof, and then dry wood for a fire is laid by too. */
-export const onlyKeeps = (why: string | undefined, under = false): boolean => { const all = why ? worksOf(why) : []; return !why || (all.length ? under && all.every(w => w === FIRE) : KEEPS.test(why)) }
+export const onlyKeeps = (why: string | undefined, under = false): boolean => { const all = why ? worksOf(why) : []; return !why || (all.length ? under && all.every(w => w === FIRE) : lays(why)) }
+/** The work that his words are for. "A prop standing up under the beam" names one only in the place, and that counts when nothing else is named and it is for nobody. */
+const SOMEBODY = /\b(?:dog|cat|horse|bird|fox|deer|animal|friend|visitor|guest|somebody|someone|gift|present)s?\b|\p{Lu}\p{L}+/u
+const forWork = (why: string) => { const all = worksOf(why); return all.length || SOMEBODY.test(why) ? all : worksIn(why) }
+/** Only with "order": may what he lays down for this lie in that heap, and what is the heap for then? The same words, or both only laid by, or both for one work that the world knows. Words that are true for only a half of it go, and the name of the work stays. undefined: two heaps for two things stay two. */
+export function together(was: string | undefined, why: string | undefined): { for?: string } | undefined {
+  if (sameReason(was, why)) return why ? { for: why } : {}
+  if (onlyKeeps(was) && onlyKeeps(why)) return was && why && [was, why].every(t => /\bwinter\b/i.test(t)) ? { for: 'winter' } : {}
+  if (!was || !why) return
+  const a = forWork(was), b = forWork(why), work = a.find(w => b.includes(w)), name = work && work.is.exec(was)?.[0].toLowerCase()
+  return work && !(isHouse(work) && /^(?:house|hut|cabin)$/.test(name!)) ? { for: work === FIRE ? 'the fire' : `the ${name}` } : a.some(isHouse) && b.some(isHouse) ? { for: 'the house' } : undefined // each part is for the house
+}
 /** What the heap is for, as long as that is so. Only with "order" a reason ends: when it is old and the world knows that this work is done, or that nobody began it. */
 export const reasonOf = (s: Mine, h: Pile): string | undefined => { const all = h.for && grows('order') && h.since !== undefined && s.body.at - h.since >= HOLDS ? worksOf(h.for) : []; return all.length && !all.some(w => open(s, w, h.since)) ? undefined : h.for }
 /** He freezes, or it is night and his fire is about to go out or went out just now. Then he burns what is there. */

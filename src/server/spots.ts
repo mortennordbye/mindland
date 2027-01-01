@@ -6,9 +6,9 @@
 import { join } from 'node:path'
 import { plainOf, stuff, stuffIn } from '../shared/craft.ts'
 import { canReach, type Pt } from '../shared/land.ts'
-import { builtBy, distanceTo, homeAt, homesOf, HU, HV, keptFree, local, outOf, partOf, roofed, vesselOf, walkable, within, type Heap, type Home } from '../shared/made.ts'
+import { builtBy, distanceTo, doorAt, homeAt, homesOf, HU, HV, keptFree, local, outOf, partOf, roofed, vesselOf, walkable, within, type Heap, type Home } from '../shared/made.ts'
 import type { State } from '../shared/state.ts'
-import { AT_HOME, hisHeaps } from '../shared/store.ts'
+import { hisHeaps } from '../shared/store.ts'
 import { loadPart, saveLater } from './keep.ts'
 import type { Body } from './making.ts'
 import { sayWhere, spotsOf, whereAt, type Spot, type Where } from './place.ts'
@@ -41,30 +41,32 @@ export function homeSpot(on: string): Said | undefined {
   return /^(?:(?:at|in|into|inside|to) )?(?:(?:the|my|your) )*(?:house|home|hut|cabin|shelter)$/.test(t) ? { at: 'in', ...more } : undefined
 }
 
-/** What lies together at home. undefined: it has no keeping place, as food that spoils and his clothes. Dry stuff and tools go under the roof. */
+/** What lies together at home. undefined: it has no place of its own, as his clothes. Dry stuff and tools go under the roof. spoils: food that does not keep too, for a spot that he names. */
 export type Kind = 'tools' | 'stones' | 'poles' | 'sticks' | 'dry stuff' | 'food'
-export function kindOf(k: string): Kind | undefined {
+export function kindOf(k: string, spoils = false): Kind | undefined {
   const s = stuff(k)
   if (!s || s.cloth || k.startsWith('~') || ['basket', 'pot', 'dry pot', 'soft pot', 'pillow'].includes(k) || /blanket|cloak/.test(k)) return
-  return s.tool ? 'tools' : s.food ? ((s.keeps ?? 0) >= 200 ? 'food' : undefined) : s.hard ? 'stones' : (s.stiff ?? 0) > 0.5 ? ((s.long ?? 0) >= 0.9 ? 'poles' : 'sticks') : s.leafy || s.bend || s.tinder && !s.sticky ? 'dry stuff' : undefined
+  return s.tool ? 'tools' : s.food ? (spoils || (s.keeps ?? 0) >= 200 ? 'food' : undefined) : s.hard ? 'stones' : (s.stiff ?? 0) > 0.5 ? ((s.long ?? 0) >= 0.9 ? 'poles' : 'sticks') : s.leafy || s.bend || s.tinder && !s.sticky ? 'dry stuff' : undefined
 }
 const OUTSIDE: ReadonlySet<Kind> = new Set(['stones', 'poles'])
 
 /** A word of ours in an act of a row, that he never reads: it lies where he stands. */
 export const STAYS = 'where_he_stands'
-/** A later act in the same row works with it, or the row took him to another place than his house: then it lies where he stands. */
-export function staysHere(acts: readonly { id: string; name: string; input: unknown }[], i: number, isHome: (on: string) => boolean): boolean {
-  const word = (o: unknown) => (typeof o === 'string' ? o : ''), of = (a: { input: unknown }) => (a.input ?? {}) as Record<string, unknown>, me = acts[i]!, walk = acts.slice(0, i).findLast(a => a.id === me.id && /^walk/.test(a.name)), what = word(of(me).what), kinds = what.split(/,| and /).map(p => stuffIn(p)).filter(Boolean)
-  if (walk && !isHome(word(of(walk).target))) return true
-  return acts.slice(i + 1).some(a => a.name === 'try' || a.name === 'go_on' || [of(a).what, of(a).thing, of(a).on].some(o => { const k = stuffIn(word(o)); return k !== undefined && (!kinds.length || kinds.includes(k)) }))
+/** A later act in the same row works with it: then it lies where he stands. */
+export function staysHere(acts: readonly { name: string; input: unknown }[], i: number): boolean {
+  const word = (o: unknown) => (typeof o === 'string' ? o : ''), of = (a: { input: unknown }) => (a.input ?? {}) as Record<string, unknown>, me = acts[i]!, what = word(of(me).what), kinds = what.split(/,| and /).map(p => stuffIn(p)).filter(Boolean)
+  return acts.slice(i + 1).some(a => a.name === 'go_on' || [of(a).what, of(a).thing, of(a).on, ...(Array.isArray(of(a).things) ? of(a).things as unknown[] : [])].some(o => { const k = stuffIn(word(o)); return k !== undefined && (!kinds.length || kinds.includes(k)) }))
 }
 
+/** In the evening a tool that he lays down without a spot goes where he keeps it, also in the dark: that is what he puts it away for. */
+export function putsAway(input: unknown): { on: string } | undefined { const { what, on } = (input ?? {}) as Record<string, unknown>, k = typeof what === 'string' && !on ? stuffIn(what) : undefined; return k && stuff(k).tool ? { on: 'where I keep it' } : undefined }
+
 /** Where it goes. into: the heap that it joins. name: how he hears of the way there. free: he named no spot, so it can as well lie beside him. */
-export type Target = { at: Pt; stand: Pt; into?: Heap; name: string; free?: true; u: number; v: number; home: Home }
-type Place = { home: string; kind: Kind; u: number; v: number; next?: { u: number; v: number } } // next: he named another spot once
+export type Target = { at: Pt; stand: Pt; into?: Heap; name: string; free?: true; of: string; u: number; v: number; home: Home }
+type Place = { home: string; kind: Kind; u: number; v: number; next?: { u: number; v: number }; piece?: number; chose?: number } // next: he named another spot once. piece: the piece of his picture that gave it. chose: he chose it by his own words, and no piece up to this one counts any more
 type File = { v: 1; all: Place[]; round?: Record<string, number> } // round: when he last heard that he went round this thing
 
-const isPlace = (p: Place | null) => !!p && typeof p === 'object' && typeof p.home === 'string' && typeof p.kind === 'string' && Number.isFinite(p.u) && Number.isFinite(p.v) && Math.hypot(p.u, p.v) < 9 && (p.next === undefined || (!!p.next && Number.isFinite(p.next.u) && Number.isFinite(p.next.v)))
+const isPlace = (p: Place | null) => !!p && typeof p === 'object' && typeof p.home === 'string' && typeof p.kind === 'string' && Number.isFinite(p.u) && Number.isFinite(p.v) && Math.hypot(p.u, p.v) < 9 && [p.piece, p.chose].every(n => n === undefined || Number.isFinite(n)) && (p.next === undefined || (!!p.next && Number.isFinite(p.next.u) && Number.isFinite(p.next.v)))
 function read(file: string): File {
   const f = loadPart<File>(file), round = f?.v === 1 && f.round && typeof f.round === 'object' && !Array.isArray(f.round) ? Object.fromEntries(Object.entries(f.round).filter(([, t]) => Number.isFinite(t))) : undefined
   return f?.v === 1 && Array.isArray(f.all) ? { v: 1, all: f.all.filter(isPlace), ...(round && { round }) } : { v: 1, all: [] }
@@ -92,11 +94,11 @@ export class Spots {
     const heaps = hisHeaps(s).filter(h => !h.in && !vesselOf(h)), toFire = (p: { x: number; z: number }) => Math.min(99, ...fires.map(f => Math.hypot(f.x - p.x, f.z - p.z)))
     if (said?.at === 'heap') {
       const of = said.heap ?? k, all = heaps.filter(h => h.has[of] && homes.some(o => Math.hypot(o.x - h.x, o.z - h.z) < AROUND) && (!said.under || homes.some(o => within(o, h.x, h.z)))), to = all.sort((a, b) => (said.fire ? Math.round(toFire(a) - toFire(b)) : 0) || this.#near(a) - this.#near(b))[0]
-      if (to) return this.#to(this.#homeBy(homes, to), [to.x, to.z], `the ${plainOf(of)}`, to)
+      if (to) return this.#to(this.#homeBy(homes, to), k, [to.x, to.z], `the ${plainOf(of)}`, to)
       if (!said.under) return
     }
     if (!said) { // he named no spot: only at his house, and only when nothing else is meant with it
-      const h = homeAt(s.built, s.x, s.z), house = h && homes.includes(h) ? h : homes.filter(h => h.kind === 'house' && this.#near(h) < AT_HOME).sort((a, b) => this.#near(a) - this.#near(b))[0]
+      const h = homeAt(s.built, s.x, s.z), house = h && homes.includes(h) ? h : homes.filter(h => h.kind === 'house' && this.#near(h) < AROUND).sort((a, b) => this.#near(a) - this.#near(b))[0]
       const to = house?.kind === 'house' && kindOf(k) && onlyKeeps(why) ? this.#keeping(house, k, joins, undefined) : undefined
       return to && { ...to, free: true }
     }
@@ -109,7 +111,9 @@ export class Spots {
     if (spot || said.at === 'out') {
       const there = spot && this.#first(h, k, this.#by(h, spot), joins)
       if (there && said.wall) this.#chose(h, k, there)
-      return there ?? this.#first(h, k, [0, 0.45, 0.9].flatMap(off => (said.wall ? [said.wall] : WALLS).flatMap(w => along(w, said.at !== 'in', off))), joins) // that spot is full: as near to it as it goes
+      if (there) return there
+      const to: Pt | undefined = said.at === 'door' ? [0.65, HV + 0.5] : said.wall && along(said.wall, said.at !== 'in').at(said.wall === 'front' ? 0 : 2), all = [0, 0.45, 0.9].flatMap(off => ([...WALLS, 'front'] as const).flatMap(w => along(w, said.at !== 'in', off))), far = (p: Pt) => (to ? Math.hypot(p[0] - to[0], p[1] - to[1]) : 0)
+      return this.#first(h, k, all.sort((a, b) => far(a) - far(b)), joins) // that spot is full: as near to it as it goes
     }
     // Under his roof. What he works with just now lies beside him there, and all else where he keeps it.
     const half = ([u]: Pt) => !said.half || (said.half === 'left' ? u < 0 : u > 0)
@@ -119,52 +123,69 @@ export class Spots {
   #homeBy(homes: Home[], p: { x: number; z: number }) { return [...homes].sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0]! }
   /** The place of this kind. inside: only under the roof, and where this says yes. */
   #keeping(h: Home, k: string, joins: (h: Heap) => boolean, inside: ((p: Pt) => boolean) | undefined): Target | undefined {
-    const s = this.#s, kind = kindOf(k), ok = (p: Pt) => !inside || (within(h, ...outOf(h, ...p)) && inside(p)), pick = (pts: Pt[]) => { const may = pts.filter(ok); return may.length ? this.#first(h, k, may, joins) : undefined }
+    const s = this.#s, kind = kindOf(k, !!inside || undefined), ok = (p: Pt) => !inside || (within(h, ...outOf(h, ...p)) && inside(p)), pick = (pts: Pt[]) => { const may = pts.filter(ok); return may.length ? this.#first(h, k, may, joins) : undefined }
     const piece = this.#b.grown?.by('order', p => p.open().find(p => p.kind === 'stuff' && p.of === k && p.home === h.id))
     const wanted = piece && this.#wanted(h, k, piece.where, joins, ok)
-    if (wanted) { this.#used(h, k, wanted); return wanted }
-    const had = kind && this.#f.all.find(p => p.home === h.id && p.kind === kind), was = had && pick([[had.u, had.v], ...this.#beside_([had.u, had.v])])
+    if (wanted) return wanted
+    this.#fromPicture(h)
+    const had = kind && this.#f.all.find(p => p.home === h.id && p.kind === kind), newest = this.#b.grown?.by('order', p => p.done().find(p => p.kind === 'stuff' && p.of === k && p.home === h.id)), so = newest && newest.id > (had?.chose ?? 0) ? this.#wanted(h, k, newest.where, joins, ok) : undefined // what he wanted for this very stuff, as long as he chose nothing else since
+    if (so) return so
+    const was = had && pick([[had.u, had.v], ...this.#beside_([had.u, had.v])])
     if (was) return was
-    const old = hisHeaps(s).filter(o => !o.in && !vesselOf(o) && joins(o) && (inside ? within(h, o.x, o.z) : Math.hypot(o.x - h.x, o.z - h.z) < AT_HOME) && ok(local(h, o.x, o.z)) && Object.keys(o.has).some(n => (kind ? kindOf(n) === kind : n === k)) && !keptFree(s, o.x, o.z) && !this.#atFire(o)).sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1))).map(o => this.#to(h, [o.x, o.z], '', o)).find(t => t)
-    const to = old ?? pick((kind && OUTSIDE.has(kind) && !inside ? [...along('right', true), ...along('left', true), ...along('back', true)] : WALLS.flatMap(w => along(w, false))).sort((a, b) => Math.hypot(a[0] + 0.5, a[1] - HV) - Math.hypot(b[0] + 0.5, b[1] - HV))) ?? (inside ? this.#beside(h, k, inside, joins) : undefined)
+    const old = hisHeaps(s).filter(o => !o.in && !vesselOf(o) && joins(o) && (inside ? within(h, o.x, o.z) : Math.hypot(o.x - h.x, o.z - h.z) < AROUND) && ok(local(h, o.x, o.z)) && this.#same(k, joins)(o) && !doorAt(s.built, o.x, o.z) && !this.#atFire(o)).sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1))).map(o => this.#to(h, k, [o.x, o.z], '', o)).find(t => t)
+    const to = old ?? pick((kind && OUTSIDE.has(kind) && !inside ? [...along('right', true), ...along('left', true), ...along('back', true)] : WALLS.flatMap(w => along(w, false))).filter(([u, v]) => !this.#f.all.some(p => p.home === h.id && p.kind !== kind && Math.hypot(p.u - u, p.v - v) < 0.4)).sort((a, b) => Math.hypot(a[0] + 0.5, a[1] - HV) - Math.hypot(b[0] + 0.5, b[1] - HV))) ?? (inside ? this.#beside(h, k, inside, joins) : undefined)
     if (to) this.#used(h, k, to)
     return to
+  }
+  /** What he wanted is so: from then on that spot is the place of its kind, also when all of it is used up. */
+  #fromPicture(h: Home) {
+    for (const p of [...(this.#b.grown?.by('order', p => p.done()) ?? [])].reverse()) {
+      const kind = p.kind === 'stuff' && p.home === h.id && p.where !== 'gone' ? kindOf(p.of, true) : undefined, had = this.#f.all.find(o => o.home === h.id && o.kind === kind)
+      if (!kind || Math.max(had?.piece ?? 0, had?.chose ?? 0) >= p.id) continue
+      const lies = hisHeaps(this.#s).find(o => !o.in && o.has[p.of] && spotsOf(this.#s, h, o).includes(p.where as Spot)), [u, v] = lies ? local(h, lies.x, lies.z) : this.#by(h, p.where as Spot)[0] ?? []
+      if (u !== undefined && v !== undefined) this.#set([...this.#f.all.filter(o => o !== had), { home: h.id, kind, u, v, piece: p.id }])
+    }
   }
   /** Where his picture has it. */
   #wanted(h: Home, k: string, where: Where, joins: (h: Heap) => boolean, ok: (p: Pt) => boolean): Target | undefined { return where === 'gone' || !whereAt(h).includes(where) ? undefined : this.#first(h, k, this.#by(h, where).filter(ok), joins) }
   /** The ground that has this name. place.ts says what a name means, here as in his picture, and where two names fit the one that he used comes first. */
   #by(h: Home, spot: Spot): Pt[] {
     const s = this.#s, [, side, w] = /^(inside|outside) by the (left|right|back|front) wall$/.exec(spot) ?? [], names = ([u, v]: Pt) => { const [x, z] = outOf(h, u, v); return spotsOf(s, h, { x, z }) }
-    const pts: Pt[] = w ? [0, 0.25].flatMap(off => along(w as Wall, side === 'outside', off)) : spot === 'behind the house' ? [0, 0.45, 0.9].flatMap(off => along('back', true, off)) : spot === 'beside the door' ? [[0.65, HV + 0.5], [1, HV + 0.5], [1.1, HV + 0.9], [-1.6, HV + 0.5], [-1.6, HV + 0.1]] : s.fires.filter(f => Math.hypot(f.x - h.x, f.z - h.z) < AROUND).flatMap(f => steps(0, 9, 1).map(i => local(h, f.x + 1.4 * Math.sin(i * 0.63), f.z + 1.4 * Math.cos(i * 0.63))))
+    const pts: Pt[] = w ? [0, 0.25].flatMap(off => along(w as Wall, side === 'outside', off)) : spot === 'behind the house' ? [0, 0.45, 0.9].flatMap(off => along('back', true, off)) : spot === 'beside the door' ? [[0.65, HV + 0.5], [1, HV + 0.5], [1.1, HV + 0.9], [1.5, HV + 0.5], [-1.6, HV + 0.5], [-1.6, HV + 0.1]] : s.fires.filter(f => Math.hypot(f.x - h.x, f.z - h.z) < AROUND).flatMap(f => steps(0, 9, 1).map(i => local(h, f.x + 1.4 * Math.sin(i * 0.63), f.z + 1.4 * Math.cos(i * 0.63))))
     return pts.filter(p => names(p).includes(spot)).sort((a, b) => Number(names(b)[0] === spot) - Number(names(a)[0] === spot))
   }
-  #beside_([u, v]: Pt): Pt[] { return [[u, v + 0.45], [u, v - 0.45], [u + 0.45, v], [u - 0.45, v]].filter(([a, b]) => (Math.abs(a!) < HU && Math.abs(b!) < HV) === (Math.abs(u) < HU && Math.abs(v) < HV)) as Pt[] }
-  /** Free floor as near to him as it goes. */
+  #beside_([u, v]: Pt): Pt[] { return [[u, v + 0.45], [u, v - 0.45], [u + 0.45, v], [u - 0.45, v]].filter(([a, b]) => (Math.abs(a!) < HU && Math.abs(b!) < HV) === (Math.abs(u) < HU && Math.abs(v) < HV) && (Math.abs(a!) > HU - 0.6 || b! < 0.6 - HV || Math.abs(b!) > HV)) as Pt[] } // still along a wall
+  /** What he needs for a work under his roof: with the heap for it that lies there, else along the wall that is nearest to him, and in the middle only when no wall is free. */
   #beside(h: Home, k: string, half: (p: Pt) => boolean, joins: (h: Heap) => boolean): Target | undefined {
     const near = (p: Pt) => { const [x, z] = outOf(h, ...p); return this.#near({ x, z }) }
-    return this.#first(h, k, steps(-1.35, 1.35, 0.45).flatMap(u => steps(-1.2, 1.1, 0.45).map((v): Pt => [u, v])).filter(half).sort((a, b) => near(a) - near(b)), joins)
+    const heap = hisHeaps(this.#s).filter(o => !o.in && within(h, o.x, o.z) && half(local(h, o.x, o.z)) && this.#same(k, joins)(o) && !doorAt(this.#s.built, o.x, o.z)).sort((a, b) => this.#near(a) - this.#near(b)).map(o => this.#to(h, k, [o.x, o.z], '', o)).find(t => t)
+    return heap ?? this.#first(h, k, WALLS.flatMap(w => along(w, false)).filter(half).sort((a, b) => near(a) - near(b)), joins) ?? this.#first(h, k, steps(-1.35, 1.35, 0.45).flatMap(u => steps(-1.2, 1.1, 0.45).map((v): Pt => [u, v])).filter(half).sort((a, b) => near(a) - near(b)), joins)
   }
   #inShelter(h: Home, k: string, joins: (h: Heap) => boolean): Target | undefined {
     const near = (p: Pt) => { const [x, z] = outOf(h, ...p); return this.#near({ x, z }) }
     return this.#first(h, k, [-0.6, 0.6, -0.3, 0.3, 0, -0.85, 0.85].flatMap(u => [-0.1, -0.4, 0.2, -0.7].map((v): Pt => [u, v])).sort((a, b) => near(a) - near(b)), joins)
   }
+  /** Is this a heap with the same kind in it, that it may lie in? */
+  #same(k: string, joins: (h: Heap) => boolean) { const kind = kindOf(k, true); return (o: Heap) => !vesselOf(o) && joins(o) && Object.keys(o.has).some(n => (kind ? kindOf(n, true) === kind : n === k)) }
   /** The first of these that is free and that he can walk to. A heap of the same kind that lies there takes it in. */
   #first(h: Home, k: string, pts: Pt[], joins: (h: Heap) => boolean): Target | undefined {
-    const s = this.#s, land = walkable(s.built), heaps = s.heaps.filter(o => !o.in), kind = kindOf(k), same = (o: Heap) => !vesselOf(o) && joins(o) && Object.keys(o.has).every(n => (kind ? kindOf(n) === kind : n === k))
+    const s = this.#s, land = walkable(s.built), heaps = s.heaps.filter(o => !o.in), same = this.#same(k, joins)
     for (const p of pts) {
       const [x, z] = outOf(h, ...p), at = heaps.filter(o => Math.hypot(o.x - x, o.z - z) < HEAPS), into = at.find(same)
-      if (into ? keptFree(s, into.x, into.z) : at.length || keptFree(s, x, z) || land.blocked(x, z) || s.built.some(b => !b.site && !b.held && b.what !== 'line' && distanceTo(b, x, z) < 0.1)) continue
-      const to = this.#to(h, into ? [into.x, into.z] : [x, z], '', into)
+      if (into ? doorAt(s.built, into.x, into.z) : at.length || keptFree(s, x, z) || land.blocked(x, z) || s.built.some(b => !b.site && !b.held && b.what !== 'line' && distanceTo(b, x, z) < 0.1)) continue
+      const to = this.#to(h, k, into ? [into.x, into.z] : [x, z], '', into)
       if (to) return to
     }
   }
-  /** He stands a step from it, on the side of the room or away from the wall. undefined: no way goes there. */
-  #to(h: Home, at: Pt, name: string, into?: Heap): Target | undefined {
+  /** of: what goes there. He stands a step from it, on the side of the room or away from the wall. undefined: no way goes there. */
+  #to(h: Home, of: string, at: Pt, name: string, into?: Heap): Target | undefined {
     const s = this.#s, land = walkable(s.built), [u, v] = local(h, ...at), inside = within(h, ...at), k = inside ? 0.6 : 1 + 0.6 / (Math.hypot(u, v) || 1), step = outOf(h, u * k, v * k), stand = land.blocked(...step) ? at : step
-    if (this.#near({ x: at[0], z: at[1] }) > 1.5 && !canReach([s.x, s.z], land)(stand)) return
+    if ((this.#near({ x: at[0], z: at[1] }) > 1.5 || !this.open(at)) && !canReach([s.x, s.z], land)(stand)) return
     const spot = h.kind === 'house' ? spotsOf(s, h, { x: at[0], z: at[1] })[0] : undefined, wall = spot && / by the \w+ wall$/.test(spot) ? sayWhere(h, spot).replace(/^(?:in|out)side (?:by )?/, '') : ''
-    return { at, stand, ...(into && { into }), name: name || (wall.startsWith('the ') ? `${wall} of your house` : h.kind === 'shelter' ? 'your shelter' : spot === 'behind the house' ? 'the back of your house' : spot === 'by the fire' ? 'the fire' : 'your house'), u, v, home: h }
+    return { at, of, stand, ...(into && { into }), name: name || (wall.startsWith('the ') ? `${wall} of your house` : h.kind === 'shelter' ? 'your shelter' : spot === 'behind the house' ? 'the back of your house' : spot === 'by the fire' ? 'the fire' : 'your house'), u, v, home: h }
   }
+  /** Does nothing stand between him and that spot, such as a wall of his house? */
+  open(at: Pt): boolean { const s = this.#s; if (homeAt(s.built, ...at)?.id === homeAt(s.built, s.x, s.z)?.id) return true; const land = walkable(s.built), d = this.#near({ x: at[0], z: at[1] }); return steps(0.1, d - 0.1, 0.1).every(m => !land.blocked(s.x + ((at[0] - s.x) * m) / d, s.z + ((at[1] - s.z) * m) / d)) }
   #atFire(p: { x: number; z: number }) { return this.#s.fires.some(f => Math.hypot(f.x - p.x, f.z - p.z) < 1.8) }
 
   // ---- what stays when the last of it is gone
@@ -177,7 +198,7 @@ export class Spots {
     const kind = kindOf(k), had = this.#f.all.find(p => p.home === h.id && p.kind === kind), at = (p: { u: number; v: number }) => { const [x, z] = outOf(h, p.u, p.v); return spotsOf(this.#s, h, { x, z })[0] }, is = at({ u, v })
     if (!kind) return
     if (!had) return this.#used(h, k, { u, v } as Target)
-    const { next, ...rest } = had, to: Place = at(had) === is ? rest : next && at(next) === is ? { ...rest, u, v } : { ...rest, next: { u, v } }
+    const { next, ...rest } = had, to: Place = at(had) === is ? rest : next && at(next) === is ? { ...rest, u, v, chose: Math.max(0, ...(this.#b.grown?.by('order', p => p.done().map(p => p.id)) ?? [])) } : { ...rest, next: { u, v } }
     this.#set(this.#f.all.map(p => (p === had ? to : p)))
   }
   /** Did he hear of this way round lately? If not, he hears it now. */

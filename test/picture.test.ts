@@ -88,7 +88,7 @@ test('a job can be a piece when he names the thing and the place, and it ends wi
 test('it stays over a new start, a broken file is an empty one, and without the switch there is none', t => {
   const a = life(t), file = join(a.dir, 'place.json'); a.lay(1.5, 0, 'stick'); a.takes(LEFT); a.w.save(); assert.match(readFileSync(file, 'utf8'), /"v":1/); a.w.stop()
   const b = life(t, ORDER, a.dir, a.now()); assert.deepEqual(text(b), ['Sticks inside by the left wall']); b.w.stop()
-  const off = life(t, ORDER.filter(g => g !== 'order'), a.dir, a.now()); assert.equal(off.w.grown.part('order'), undefined); off.w.save(); off.w.stop(); assert(existsSync(file))
+  const off = life(t, ORDER.filter(g => g !== 'order'), a.dir, a.now()); assert.equal(off.w.grown.part('order'), undefined); off.w.save(); off.w.stop(); assert.match(readFileSync(file, 'utf8'), /"v":1/)
   for (const bad of ['{"v":1,"all":[{"id":1},null', '{"v":1,"all":[{"id":1},null,7]}', '[]', 'null', '{"v":9}']) { writeFileSync(file, bad); const c = life(t, ORDER, a.dir, a.now()); assert.deepEqual(c.p.open(), []); c.w.stop() }
 })
 test('time that is not his does not count, and after a death he starts anew', t => {

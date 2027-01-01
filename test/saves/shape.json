@@ -46,7 +46,7 @@
   "src/server/revisions.ts Revision": "{ at: number; why: string; files: Record<string, string> }",
   "src/server/spots.ts File": "{ v: 1; all: Place[]; round?: Record<string, number> }",
   "src/server/spots.ts Kind": "'tools' | 'stones' | 'poles' | 'sticks' | 'dry stuff' | 'food'",
-  "src/server/spots.ts Place": "{ home: string; kind: Kind; u: number; v: number; next?: { u: number; v: number } }",
+  "src/server/spots.ts Place": "{ home: string; kind: Kind; u: number; v: number; next?: { u: number; v: number }; piece?: number; chose?: number }",
   "src/server/stirs.ts File": "{ v: 1; stirs: Stir[]; rows: Record<string, Row>; met: Record<string, number>; eased: number }",
   "src/server/stirs.ts Row": "{ n: number; at: number }",
   "src/server/stirs.ts Stir": "{ key: string; cause: string; v: number; at: number; half: number; bare?: true; told: number; woke?: true }",

@@ -154,10 +154,10 @@ function works(s: State): Work[] {
     const d = distanceTo(b, s.x, s.z), name = nameOf(called(b), b.what), home = b.site ? homesOf(s.built).find(h => h.id === b.site) : undefined, is = isAre(name), how = farOf(b), stray = !!home && isStray(home, s.built)
     if (stray && d >= NEAR) continue // it is not his home, and what he carries is not for it
     // With "home": one begun post beside his shelter is not yet a house to him, and no part of the shelter.
-    const of = !home ? (how === 'only begun' ? '' : ' that you began') : stray ? ' of another shelter' : grows('home') && onlyPosts(home) ? ` that you began${homesOf(s.built).some(h => h.kind === 'shelter' && far(h, home) < AROUND * 2) ? ' outside your shelter' : ''}` : ` of ${homeName(home)}`
+    const of = !home ? (how === 'only begun' ? '' : ' that you began') : stray ? (grows('order') ? ' of the shelter that is only a frame' : ' of another shelter') : grows('home') && onlyPosts(home) ? ` that you began${homesOf(s.built).some(h => h.kind === 'shelter' && far(h, home) < AROUND * 2) ? ' outside your shelter' : ''}` : ` of ${homeName(home)}`
     add(b, d, b.what as FormName, `${big(the(name))}${of} ${is} ${where(s, b, d)}, and ${is === 'are' ? 'they are' : 'it is'} ${how}.`, b)
   }
-  for (const h of homesOf(s.built)) if (h.kind === 'shelter' && partOf(h, 'frame')?.left === 0 && !partOf(h, 'cover') && !(isStray(h, s.built) && far(h, s) >= NEAR)) { const b = h.parts[0]!; add(b, distanceTo(b, s.x, s.z), 'cover', `${isStray(h, s.built) ? `Another shelter, ${where(s, h)},` : big(homeName(h))} has no cover, and rain comes in.`) }
+  for (const h of homesOf(s.built)) if (h.kind === 'shelter' && partOf(h, 'frame')?.left === 0 && !partOf(h, 'cover') && !(isStray(h, s.built) && far(h, s) >= NEAR)) { const b = h.parts[0]!; add(b, distanceTo(b, s.x, s.z), 'cover', `${isStray(h, s.built) ? `${grows('order') ? 'The frame of a shelter' : 'Another shelter'}, ${where(s, h)},` : big(homeName(h))} has no cover, and rain comes in.`) }
   return out.sort((a, b) => a.rank - b.rank || a.d - b.d).filter((o, i, all) => all.findIndex(p => p.says === o.says) === i) // two that are the same to him are one sentence
 }
 

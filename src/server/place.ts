@@ -1,6 +1,6 @@
 /** His place as it is, only with "order": what lies and stands where at his house. The dream reads it, and picture.ts asks here if what he wanted is so. The sides are those of his house, so without a house with a roof nothing is said. */
 import { list as inWords, plainOf } from '../shared/craft.ts'
-import { design, done, homesOf, HU, HV, local, partOf, roofed, within, type Built, type Home } from '../shared/made.ts'
+import { design, doorAt, done, homesOf, HU, HV, local, partOf, roofed, within, type Built, type Home } from '../shared/made.ts'
 import type { State } from '../shared/state.ts'
 import { hisHeaps } from '../shared/store.ts'
 import { yours } from './feels.ts'
@@ -34,7 +34,7 @@ export function spotsOf(s: State, h: Home, at: At, half = 0, low = true): Spot[]
   if (other && low) return other.kind === 'shelter' ? ['in your shelter'] : []
   if (Math.abs(u) > HU + FRONT || v > HV + FRONT || v < -HV - SIDE) return fire
   const side = u < 0 ? 'left' : 'right', far = Math.hypot(Math.max(0, Math.abs(u) - HU), Math.max(0, Math.abs(v) - HV)) - half, beside: Spot[] = Math.abs(u) > HU && far < OUT ? [`outside by the ${side} wall`] : []
-  if (v >= HV) return [...fire, ...(v - half < HV + 1 && Math.hypot(u + 0.5, v - HV) - half < AT_DOOR ? ['beside the door'] as const : fire.length ? [] : ['in front of the house'] as const), ...beside]
+  if (v >= HV) return [...fire, ...(!doorAt(s.built, at.x, at.z) && v - half < HV + 1 && Math.hypot(u + 0.5, v - HV) - half < AT_DOOR ? ['beside the door'] as const : fire.length ? [] : ['in front of the house'] as const), ...beside]
   if (v <= -HV) return [...fire, ...(Math.abs(u) < HU + SIDE ? ['behind the house'] as const : []), ...beside]
   return [...fire, ...(beside.length ? beside : !fire.length && far < SIDE ? [`some steps from the ${side} wall`] as const : [])]
 }
