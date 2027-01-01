@@ -345,7 +345,7 @@ export class Digging {
     this.#p.do(act, long, { event: `Worked on the ${j.name}`, earth: { id: j.id, how: lays ? 'lay' : 'dig', x, z, n, did: 0, from: j.did / j.all, to: Math.min(1, (j.did + n) / j.all), ...(lays && { of: this.#key(j.kind!)! }), edge: this.#edge(j) } })
     this.#p.body.changed()
     if (says) return says
-    const time = `${j.first && here < rest ? ` These are enough for ${howFar((j.did + here) / j.all)} ${the(ENDS.exec(j.name)![2]!)}.` : ''}${long > 1.6 ? ' It takes a long time.' : ''}`
+    const time = `${j.first && here < rest ? (j.did + here === 1 ? ' It is only one, and it lies where the path begins.' : ` ${here === 1 ? 'This one is' : 'These are'} enough for ${howFar((j.did + here) / j.all)} ${the(ENDS.exec(j.name)![2]!)}.`) : ''}${long > 1.6 ? ' It takes a long time.' : ''}`
     if (!first && j.did) return j.how === 'close' ? `You go on and push more earth back into the hole.${time}` : `You go on with the ${j.name}.${time}`
     const what = lays ? `You lay ${plainOf(this.#key(j.kind!)!)} into the ground${this.#p.body.grown?.matters?.matter.byId(this.#key(j.kind!)!)?.shape === 'grain' ? '' : ', one beside the other,'} and press them down.` : {
       hole: 'You dig. The earth that you take out lies in a heap beside the hole.', heap: 'You take earth from the ground all round and heap it up in the middle.', bank: 'You take earth from both sides and heap it up in a long line.', path: 'You take the grass off in a long line and put it to both sides. Bare earth is under it.',
@@ -389,9 +389,9 @@ export class Digging {
     if (j.how === 'close' && done) E.drop(E.jobs.filter(o => o.id !== j.id && !E.pools.some(p => p.id === o.id) && o.how !== 'lay' && Math.hypot(o.x - j.x, o.z - j.z) + o.r < j.r).map(o => o.id).concat(j.id))
     if (j.how === 'close' && !done) this.#p.news('You stopped, and the hole is not full yet.')
     else if (j.name === SMALL && j.deep === THIN) this.#p.news(done ? 'The grass is off in the small round spot, and the earth is bare there.' : 'You stopped, and some grass is still on the small round spot.')
-    else if (j.first && !done) { const [, from, to] = ENDS.exec(j.name)!; this.#p.news(`${out_ ? '' : 'You stopped. '}The path begins at ${the(from!)} and reaches ${howFar(j.did / j.all)} ${the(to!)}.${out_ ? ` You have no more ${plainOf(this.#key(j.kind!)!)} here.` : ''}`) }
+    else if (j.first && !done) { const [, from, to] = ENDS.exec(j.name)!; const one = stuff(this.#key(j.kind!)!).one; this.#p.news(`${out_ ? '' : 'You stopped. '}${!j.did ? `No ${one} lies between ${the(from!)} and ${the(to!)} yet.${out_ ? '' : ' You still have all that you wanted to lay.'}` : j.did === 1 ? `Only one ${one} lies there, where the path begins at ${the(from!)}.` : `The path begins at ${the(from!)} and reaches ${howFar(j.did / j.all)} ${the(to!)}.`}${out_ ? ` You have no more ${plainOf(this.#key(j.kind!)!)} here.` : ''}`) }
     else if (j.name !== SMALL) this.#p.news(done ? j.how === 'close' ? 'The ground is as it was before you dug here. Only the grass is gone.' : `The ${j.name} is done.${how && ` ${how}`}${j.how === 'dam' ? (pool ? ` No water comes through, and behind it the water ${pool.rise < 0.12 ? 'begins to rise' : 'stands higher than before'}.` : ' But the water still finds a way round it.') : ''}` : `You stopped, and the ${j.name} is ${farOf(j.did / j.all)}.${out_ ? ` You have no more ${plainOf(this.#key(j.kind!)!)} here.` : how && ` ${how}`}`)
-    this.#p.free(done ? j.how === 'close' ? 'Closed a hole in the ground' : j.how === 'lay' ? `Laid the ${j.name}` : j.how === 'hole' ? (j.name === SMALL ? 'Opened the ground a little' : 'Dug a hole') : `Made the ${j.name}` : `Worked on the ${j.name}`)
+    this.#p.free(j.first && !j.did ? '' : done ? j.how === 'close' ? 'Closed a hole in the ground' : j.how === 'lay' ? `Laid the ${j.name}` : j.how === 'hole' ? (j.name === SMALL ? 'Opened the ground a little' : 'Dug a hole') : `Made the ${j.name}` : `Worked on the ${j.name}`)
   }
   /** How deep or how high it is, as his body measures it. */
   #like(j: Job): string {
@@ -437,7 +437,7 @@ export class Digging {
     else if (h < -0.2) out.push('You stand in the ground that you dug out, lower than the grass round you.')
     else if (h > 0.2) out.push('You stand on earth that you heaped up, higher than the grass round you.')
     const jobs = E.jobs.filter(j => this.#far(j) < 9).sort((a, b) => this.#far(a) - this.#far(b)).slice(0, 4)
-    if (jobs.length) out.push(`What you made in the ground here: ${jobs.map(j => { const bare = j.how !== 'lay' && openStill(Math.floor(this.#now / DAY) - E.day(j.x, j.z)); return `the ${j.name}${own(j)} (${where(j.x, j.z)}${j.done ? '' : `, ${farOf(j.did / j.all)}`}${bare !== false && bare < 0.5 ? ', and grass grows on it again' : ''})` }).join('; ')}.`)
+    if (jobs.length) out.push(`What you made in the ground here: ${jobs.map(j => { const bare = j.how !== 'lay' && openStill(Math.floor(this.#now / DAY) - E.day(j.x, j.z)); return `the ${j.name}${own(j)} (${where(j.x, j.z)}${j.done ? '' : j.first && j.did < 2 ? `, ${j.did ? 'only one piece' : 'nothing'} lies there yet` : `, ${farOf(j.did / j.all)}`}${bare !== false && bare < 0.5 ? ', and grass grows on it again' : ''})` }).join('; ')}.`)
     else if (!key && E.day(s.x, s.z) && openStill(Math.floor(this.#now / DAY) - E.day(s.x, s.z)) > 0.5) out.push('The ground is bare earth here, where you worked in it.')
     for (const p of E.pools) if (this.#far(p) < 12 && p.rise > 0) out.push(`Behind your wall of earth ${p.rise < 0.12 ? 'the water begins to rise' : p.rise < 0.26 ? 'the water stands higher than below it' : 'the water stands high, and it is still and dark'} (${where(p.x, p.z)}).`)
     return out

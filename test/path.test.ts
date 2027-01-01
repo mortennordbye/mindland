@@ -21,6 +21,7 @@ const PATHS = [
   tries('lay', FLAT, 'a path of flat stones from the door to the fire'), tries('spread', FLAT, 'a path from my door to the fire, so I walk on stone'), tries('make', FLAT, 'a stone path between the door and the fire'), tries('lay', FLAT, 'a path', 'ground', 'from the door to the fire'),
   tries('put', FLAT, 'a straight, narrow path from the house to the fire'), tries('lay', FLAT, 'a good dry way from the door of the house to the ash'), tries('build', FLAT, 'a damn path of flat stones from my house to the fireplace so my feet stay out of the mud'), tries('lay', FLAT, 'path', 'from the door to the fire'),
   tries('pave', FLAT, 'the way between my house and the fire'), tries('press', FLAT, 'a path of stones pressed into the ground from the door towards the fire'), tries('lay', FLAT, 'flat stones from the door to the fire to walk on'),
+  tries('lay', FLAT, 'a path from the door down to the fire'), tries('lay', FLAT, 'a path from the door straight out towards the fire'),
 ]
 /** Other things, and words that are not sure. */
 const NOT = [
@@ -28,6 +29,7 @@ const NOT = [
   tries('stack', ['1 pole', '3 flat stones'], 'the prop pole standing up on the flat stones, reaching to the left beam', 'flat stones', 'left'), tries('stack', FLAT, 'a prop of flat stones for the beam'), tries('stack', FLAT, 'a heap of flat stones for the path from the door to the fire'),
   tries('stack', FLAT, 'a pile of stones by the door, for a path later'), tries('put', FLAT, 'a heap for later', 'ground by the door'), tries('lay', FLAT, 'a path from the door to the fire, for later'), tries('lay', FLAT, 'stones from the door to the fire'), tries('throw', FLAT, 'from the door to the fire'),
   tries('stack', FLAT, 'a tower on the way from the door to the fire'), tries('lay', FLAT, 'steps for the door'), tries('put', FLAT, 'hot stones from the fire to the door of the house'), tries('lay', FLAT, 'a line of stones from the door to the fire, to show the border of my yard'),
+  tries('put', FLAT, 'Flat stones, out of the way, from the door to the wall'), tries('lay', FLAT, 'flat stones, out of the way, from the door to the fire'),
 ]
 
 const isFree = ([x, z]: Pt) => !treesNear(x, z, 3).some(t => Math.hypot(t.x - x, t.z - z) < t.trunk + 1.2) && !rocksNear(x, z, 5).some(r => Math.hypot(r.x - x, r.z - z) < r.r + 0.9) && !isWet(x, z) && ground(x, z) > 0.15 && !sourcesNear([x, z], 1).length
@@ -87,6 +89,18 @@ test('with few stones he lays as far as they go from the door, hears how far tha
   assert(a.w.describe().includes('path of flat stones from the door to the fire'))
   a.begins(30); assert.match(await a.does(PATHS[2]!), /is done\./); assert(isOnLine(a, a.far - 1.1) > a.far - 1.85); assert.equal(a.jobs().length, 1); assert.equal(a.stones().length + a.left(), 34)
   a.begins(0); assert.match(await a.does(PATHS[0]!), /already/); assert.equal(a.stones().length + a.left(), 34)
+})
+
+test('he is stopped before the first stone lies, or after one: he hears just that', async t => {
+  for (const laid of [0, 1, 3]) {
+    const a = at(t); a.begins(40); a.s.news = []; a.w.making.tries.attempt({ ...PATHS[0]! }); const now = a.s.activity; assert(now.kind === 'try'); const n = now.then.earth!.n
+    await a.clock.run(now.start + ((now.until - now.start) * (laid + 0.4)) / n); a.w.making.tries.finish(a.s.activity)
+    const says = SHOW(a.s.news.join(' ')), sees = a.w.describe(); assert.equal(a.stones().length, laid, says); assert.equal(a.stones().length + a.left(), 40); assert.equal(a.s.activity.kind, 'idle')
+    if (!laid) { assert.match(says, /You stopped\. No flat stone lies between the door and the fire yet\. You still have all that you wanted to lay\./); assert.match(sees, /to the fire \([^)]*nothing lies there yet\)/); assert(!a.s.events.some(e => /Worked on the path/.test(e.text))) }
+    if (laid === 1) { assert.match(says, /You stopped\. Only one flat stone lies there, where the path begins at the door\./); assert.match(sees, /only one piece lies there yet/) }
+    if (laid < 2) assert.doesNotMatch(says, /reaches/); else assert.match(says, /begins at the door and reaches/)
+  }
+  const a = at(t); a.begins(1); assert.match(await a.does(PATHS[0]!), /It is only one, and it lies where the path begins\..* Only one flat stone lies there, where the path begins at the door\. You have no more flat stones here\./s)
 })
 
 test('nothing is put down or built on it by itself, and a new home does not come there', async t => {
