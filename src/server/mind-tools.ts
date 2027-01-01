@@ -3,6 +3,7 @@
  */
 import type Anthropic from '@anthropic-ai/sdk'
 import { grows } from '../shared/grow.ts'
+import { homesOf, roofed } from '../shared/made.ts'
 import { FAR_WALK } from './forage.ts'
 import { LATER_TOOLS, MAKING_TOOLS, toolsNow } from './making-tools.ts'
 import { HEAD } from './talk.ts'
@@ -90,8 +91,8 @@ const withRide = (w: World, all: Anthropic.Tool[]) => (!w.grown.by('ride', r => 
 const inOneGo = (all: Anthropic.Tool[]) => (grows('rows') ? withThen(all) : all)
 /** With "knack" he can say what a pile is for, and he can fetch all that a work needs in one act. */
 const withKnack = (all: Anthropic.Tool[]) => (!grows('knack') ? all : all.flatMap(t => (t.name === 'gather' ? [BRING, t] : [t.name !== 'put_down' ? t : { ...t, input_schema: { ...t.input_schema, properties: { ...(t.input_schema.properties as object), for: text(FOR) } } }])))
-/** With "evening" the sleep has a list for what he does before it, and his work for tomorrow. */
-const knocksOff = (all: Anthropic.Tool[]) => (grows('evening') ? withEvening(all) : all)
+/** With "evening" the sleep has a list for what he does before it, and his work for tomorrow. With "order" also how he wants his place, when his house has a roof. */
+const knocksOff = (w: World, all: Anthropic.Tool[]) => (grows('evening') ? withEvening(all, grows('order') && homesOf(w.state.built).some(h => h.kind === 'house' && roofed(h))) : all)
 /** With "voice" he can also curse, laugh or mutter. */
 const ALOUD: Record<string, string> = { say: 'Say something out loud: a word, a curse, a laugh, half a sentence, or more.', talk_to_yourself: 'Mutter something to yourself. Nobody hears it.' }
 const rough = (all: Anthropic.Tool[]) => (!grows('voice') ? all : all.map(t => (Object.hasOwn(ALOUD, t.name) ? { ...t, description: ALOUD[t.name]! } : t)))
@@ -106,4 +107,4 @@ const withSmall = (all: Anthropic.Tool[]) => (!grows('between') && !grows('idle'
 const SLIPS = 'A few words that slip out of you while your paws work. Mostly none do: then leave it out. When some do, they are about your body, the weather, somebody, a smell, a thing from before, or they are only a curse. The work itself is not in them, for your paws know it.'
 const slips = (all: Anthropic.Tool[]) => (!grows('quiet') ? all : all.map(t => (!(t.input_schema.properties as object | undefined) || !(HEAD in (t.input_schema.properties as object)) ? t : { ...t, input_schema: { ...t.input_schema, properties: { ...(t.input_schema.properties as object), [HEAD]: text(SLIPS) }, required: t.input_schema.required!.filter(k => k !== HEAD) } })))
 /** What he can do now. A new thing that he has can bring a new one. */
-export const toolsFor = (w: World) => slips(thinking(withSmall(rough(knocksOff(inOneGo(withKnack(goes(longWays(withRide(w, withCart(withPets([...(w.grown.needs ? FOR_EACH : w.grown.drives ? WITH_DRIVE : TOOLS), ...(w.grown.ties?.all.some(t => t.usual?.length) ? [LOOK_AFTER] : []), ...(w.making.pages.all.length ? DIARY : THOUGHTS), ...toolsNow(w)])))))))))), `${grows('voice') ? MUTTERS : IN_HEAD}${grows('rows') ? ONE_GO : ''}`))
+export const toolsFor = (w: World) => slips(thinking(withSmall(rough(knocksOff(w, inOneGo(withKnack(goes(longWays(withRide(w, withCart(withPets([...(w.grown.needs ? FOR_EACH : w.grown.drives ? WITH_DRIVE : TOOLS), ...(w.grown.ties?.all.some(t => t.usual?.length) ? [LOOK_AFTER] : []), ...(w.making.pages.all.length ? DIARY : THOUGHTS), ...toolsNow(w)])))))))))), `${grows('voice') ? MUTTERS : IN_HEAD}${grows('rows') ? ONE_GO : ''}`))
