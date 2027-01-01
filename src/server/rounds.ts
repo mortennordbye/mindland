@@ -1,11 +1,11 @@
 /**
  * Does he take up and lay down the same stuff in turns, and nothing comes of it? Only for the rest between two thoughts, see pace.ts: it forbids nothing and tells him nothing.
  * With "turns" it also says what an act left behind in the world: more than he ever had, or only the same things in the same places as before. See Wishes.asBefore().
- * It reads where his stuff lies, not what he says. A load that comes to the house, a basket that gets full and stuff that is used up never look the same again, and each load that he gathers begins the count of all again. A round does: the same stuff, as much of it, in the same places as before. Pure, and it is not saved.
+ * It reads where his stuff lies, not what he says. A load that comes to the house, a basket that gets full and stuff that is used up never look the same again, and each load that he gathers begins the count of all again. A round does: the same stuff, as much of it, in the same places as before. Pure. Only the most that there ever was is saved, with his wishes.
  */
 import { words } from './alike.ts'
 import { called } from './begun.ts'
-import { DAY, HOUR } from '../shared/clock.ts'
+import { HOUR } from '../shared/clock.ts'
 import type { Built, Goods, Heap } from '../shared/made.ts'
 import { plainOf } from '../shared/craft.ts'
 import { isOwn } from '../shared/own.ts'
@@ -15,16 +15,16 @@ const OFTEN_IN = 12 * HOUR, WORK = 0.02, MENDS = 0.04 // so long the same place 
 type Seen = { all: number; is: string; was: { at: number; is: string }[] } // all: how much there is of it. is: where it lies now
 
 /** What an act left behind in the world. */
-export type Left = { built: readonly Built[]; more: readonly string[]; again: boolean; sure: boolean } // sure: it has looked for a whole day. After a new start it does not know yet how much he ever had
-const NOTHING_LEFT: Left = { built: [], more: [], again: false, sure: false }
+export type Left = { built: readonly Built[]; more: readonly string[]; again: boolean }
+const NOTHING_LEFT: Left = { built: [], more: [], again: false }
 
 /** Work that leaves something behind and that no count of his things shows: earth that he opened, food that he cooked, what he found out. */
 const LEAVES = /^(Dug|Worked on|Cut|Split|Broke|Carved|Hollowed|Peeled|Pulled|Pushed|Cleared|Felled|Planted|Sowed|Watered|Weeded|Harvested|Milked|Fed|Gave|Cooked|Baked|Dried|Crushed|Ground|Threshed|Pressed|Caught (?!no )|Drew|Wrote|Sang|Played|Found (?!no )|Lit|Made (?:a )?fire|Opened|Closed|Filled|Poured|Scattered|Stroked|Named|Burned)\b/
 const PLAYS = /\b(throw\w*|toss\w*|fetch\w*|play\w*|skim\w*|game)\b/i, SIDE = /^(left|right|front|back|half)$/, HOUSE = /\b(house|home|hut|cabin)\b/i
-/** Did this act change something that these words name: a part of his house, a thing, more of a stuff than he ever had, or work that leaves something behind? said: for a wish that stood still, what the act was about in his own words. Then such work must be about the same, and more of a stuff counts only when it is sure. */
+/** Did this act change something that these words name: a part of his house, a thing, more of a stuff than he ever had, or work that leaves something behind? said: for a wish that stood still, what the act was about in his own words. Then such work must be about the same. */
 export function changes(text: string, left: Left, news: readonly string[], said?: string): boolean {
   const of = words(text), names = (t: string) => [...words(t)].some(w => of.has(w) && !SIDE.test(w)) // "the left half" alone names no thing
-  return left.built.some(b => names(called(b)) || (!!b.site && HOUSE.test(text))) || ((left.sure || said === undefined) && left.more.some(k => names(plainOf(k)))) || news.some(t => LEAVES.test(t) && (said === undefined || names(said) || names(t)))
+  return left.built.some(b => names(called(b)) || (!!b.site && HOUSE.test(text))) || left.more.some(k => names(plainOf(k))) || news.some(t => LEAVES.test(t) && (said === undefined || names(said) || names(t) || (/\bfire\b/.test(t) && /\bwarm/i.test(text))))
 }
 /** Did this act leave all as it was? It did not work, he only threw or tried something out, or what he laid down lies where it lay before. wish: what it was for. To play is no work in vain. */
 export function asItWas(name: string, news: readonly string[], failed: boolean, left: Left, wish: string): boolean {
@@ -53,13 +53,16 @@ export class Rounds {
     return most
   }
 
-  #best = new Map<string, number>() // the most that there ever was of a stuff, or of the work in a thing
+  #best: Map<string, number> // the most that there ever was of a stuff, or of the work in a thing
+  #looked = false
+  /** best: what was saved with his wishes before the program stopped, see Wishes.asBefore(). Without it what lies there at the start is the most. */
+  constructor(best: Readonly<Record<string, number>> = {}) { this.#best = new Map(Object.entries(best)) }
+  get best(): Record<string, number> { return Object.fromEntries(this.#best) }
   #wear = new Map<string, number>()
   #spots = new Map<string, Seen>()
-  #since: number | undefined
   /** After each act: what it left behind. built: the things and parts with more work in them than ever, or mended. more: the stuff of which there is more than ever. again: what he moved lies now where it lay before, and nothing new came in between. A line that he takes down and makes anew is no more work than before. The first time it only looks. */
   left({ carry, heaps, built }: { carry: Goods; heaps: readonly Heap[]; built: readonly Built[] }, now: number): Left {
-    const first = !this.#best.size, work = new Map<string, { n: number; of: Built }>(), goods = new Map<string, { all: number; at: string[] }>(), place = (o: { x: number; z: number }) => `${Math.round(o.x / WIDE)} ${Math.round(o.z / WIDE)}`, mended: Built[] = [], wear = new Map<string, number>()
+    const first = !this.#looked, work = new Map<string, { n: number; of: Built }>(), goods = new Map<string, { all: number; at: string[] }>(), place = (o: { x: number; z: number }) => `${Math.round(o.x / WIDE)} ${Math.round(o.z / WIDE)}`, mended: Built[] = [], wear = new Map<string, number>()
     const lay = (k: string, n: number, at: string) => { const o = goods.get(k) ?? { all: 0, at: [] }; o.all += n; o.at.push(`${at} ${n}`); goods.set(k, o) }
     for (const b of built) {
       const key = b.site ? `${b.site} ${b.what} ${b.side ?? ''}` : `${b.what} ${b.name}`, n = (work.get(key)?.n ?? 0) + (isOwn(b) ? 1 : b.work - b.left)
@@ -76,6 +79,7 @@ export class Rounds {
     if (more.length || all.length) this.#spots.clear()
     for (const b of built) if (!b.site && b.what !== 'mailbox') lay(b.id, 1, b.held ? 'paws' : place(b)) // what he built and can carry goes round too
     for (const k of this.#spots.keys()) if (!goods.has(k)) this.#spots.delete(k) // eaten, burned or used up: what he brings after it is new
+    this.#looked = true
     let again = false
     for (const [k, { all, at }] of goods) {
       const is = at.sort().join('; '), old = this.#spots.get(k)
@@ -85,7 +89,6 @@ export class Rounds {
       again ||= was.some(o => o.is === is)
       this.#spots.set(k, { all, is, was: [...was, { at: now, is }] })
     }
-    if (this.#since === undefined || this.#since > now) this.#since = now
-    return first ? NOTHING_LEFT : { built: all, more, again, sure: now - this.#since >= DAY }
+    return first ? NOTHING_LEFT : { built: all, more, again }
   }
 }

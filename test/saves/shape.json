@@ -52,7 +52,7 @@
   "src/server/troubles.ts Trouble": "{ times: Time[]; told?: number; change?: Change; vain?: string[] }",
   "src/server/will.ts #f": "{ begun: Begun[]; looked: string[]; told: Record<string, number>; quiet: number; dull: number; times: number; still: { place: string; since: number }; last: string }",
   "src/server/will.ts Begun": "{ at: number; text: string; met: number; back: number; to?: string; done?: true }",
-  "src/server/wishes.ts #f": "{ next: number; wishes: Wish[] }",
+  "src/server/wishes.ts #f": "{ next: number; wishes: Wish[]; best?: Record<string, number> }",
   "src/server/wishes.ts Each": "'morning' | 'midday' | 'afternoon' | 'evening' | 'night' | 'day'",
   "src/server/wishes.ts PlanStep": "{ text: string; done?: true; gone?: true; why?: string; at?: number; came?: string; had?: number }",
   "src/server/wishes.ts Wish": "{ id: number; at: number; text: string; when: string; due: number | null; is: 'open' | 'done' | 'dropped'; ended: number | null; met: number; plan?: PlanStep[]; works?: true; moved?: number; found?: string[]; learned?: { at: number; text: string }; why?: string; each?: Each; thing?: string; came?: number; missed?: number; front?: number; stood?: number; acts?: { since: number; times: number }; still?: { times: number; told?: number; at?: number }; stands?: { far: number; at: number }; behind?: number; holds?: number; }",

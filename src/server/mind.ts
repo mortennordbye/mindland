@@ -164,7 +164,7 @@ export class Mind {
   #planned = 0 // when he last saw his plan, or wrote it
   #tries = 0 // thoughts in a row in which something did not work, and nothing was made
   #last: Last | undefined // what the last thought came to, for the rest after it. Only with "pace"
-  #rounds = new Rounds() // where his stuff lay after his last acts. Only with "pace"
+  #rounds: Rounds // where his stuff lay after his last acts. Only with "pace"
   #still = 0 // looks in a row with nothing new in them
   #fresh = 0 // new lines in this look
   #ahead: number | undefined // his last thought stands in the future, because a clock was put back. Then the rest counts from here
@@ -192,6 +192,7 @@ export class Mind {
     const { world, memory } = o
     this.#o = { ...o, client: { messages: { create: async p => o.client.messages.create(whole(p)) } } } // each thought and each dream goes through here
     this.#inner = new Inner(world, memory)
+    this.#rounds = new Rounds(memory.wishes.best)
     world.startName(o.name)
     world.on('law', (l: { id: string }) => o.journal.write({ ...this.#here(), kind: 'event', text: 'A law answered a try', law: l.id }))
     if (grows('wise')) this.#days = new DayList(memory.dir)
@@ -812,7 +813,8 @@ export class Mind {
     let worn = false // he leaves what he still wanted to do before he lies down
     let quiet = '' // the call whose rest he heard of already
     const since = this.#rounds.left(world.state, world.now()) // what others, the weather and his body alone did since his last act is not of this thought
-    for (const o of this.#o.memory.wishes.open) if (this.#o.memory.wishes.stuck(o) && changes(o.text, since, [], '')) this.#o.memory.wishes.different(o)
+    this.#o.memory.wishes.startsWith(this.#rounds.best)
+    for (const o of this.#o.memory.wishes.open) if (this.#o.memory.wishes.stuck(o) && changes(o.text, since, [])) this.#o.memory.wishes.different(o)
     for (const [i, c] of calls.entries()) {
       if (over()) return
       const slept = world.state.activity.kind === 'sleep' // his body was faster than his mind
@@ -899,7 +901,7 @@ export class Mind {
     if (failed && tried) wishes.vain(w, tried)
     const theirs = `${w.text} ${step?.text ?? ''}`
     if (wishes.stuck(w) ? changes(w.text, left, news, said_) : left.built.length || changes(theirs, left, news)) wishes.different(w)
-    else if (asItWas(name, news, failed, left, theirs)) wishes.asBefore(w)
+    else if (asItWas(name, news, failed, left, theirs)) wishes.asBefore(w, this.#rounds.best)
     this.#days?.touches(w.id, this.#lived!)
     // To hang herbs on the rack or to fetch a pole is work for his plan too, when the thing really moved.
     const moves = (name === 'put_down' || name === 'pick_up') && news.some(t => isDeed(MOVED, t))
@@ -917,7 +919,7 @@ export class Mind {
     if (!w || all.length > 1) return
     if (!told) this.#days?.touches(w.id, lived)
     if (w === f) { if (told || goes) wishes.worked(w, lived); return } // it stands there, and now it is what he works on, also when his paws did not come to it
-    if (does && asItWas(name, news, failed, left, w.text)) { wishes.asBefore(w); if (wishes.stuck(w)) return }
+    if (does && asItWas(name, news, failed, left, w.text)) { wishes.asBefore(w, this.#rounds.best); if (wishes.stuck(w)) return }
     if ((told || goes || took >= LONG_WORK || !signs?.has(w)) && wishes.chose(w, lived, told || goes, now, lived - took)) this.#planned = 0 // he sees all of its plan once, as after a turn
     signs?.add(w)
     if (!told && !failed) world.grown.by('better', p => p.worked(w.id))

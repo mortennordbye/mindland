@@ -8,20 +8,13 @@ import { homesOf, isStray, type Built } from '../shared/made.ts'
 import { seasonOf, SEASONS, YEAR, yearDay, type Since } from '../shared/seasons.ts'
 import { LOW, type Needs, type State } from '../shared/state.ts'
 import type { NeedKey } from '../shared/need.ts'
-import { alike, words } from './alike.ts'
+import { alike } from './alike.ts'
 import { begun, called } from './begun.ts'
 import { sameThing } from './didof.ts'
 import { load, save } from './keep.ts'
 import { amount } from './present.ts'
 import { Shelf } from './shelf.ts'
 import { cut } from './speech.ts'
-
-/** Is this the same wish in other words? It says nearly the same, or most of its words are in the old wish and its plan, and one of them in the wish itself. */
-const plainer = (t: string) => t.replace(/\b(tied|ties|tying)\b/gi, 'tie').replace(/\b(at last|at once|finally|for good)\b/gi, ' ')
-function sameWish(old: Wish, text: string): boolean {
-  const was = words(plainer(old.text)), all = words(plainer([old.text, ...(old.plan ?? []).map(s => s.text)].join(' '))), now = [...words(plainer(text))], both = now.filter(w => all.has(w))
-  return alike(old.text, text) || (both.length >= 2 && both.length > now.length / 2 && both.some(w => was.has(w)))
-}
 
 /** One step of his plan, in his own words. done, gone: he said so. gone: he gave it up. why: his words for it. */
 export type PlanStep = { text: string; done?: true; gone?: true; why?: string; at?: number; came?: string; had?: number } // at: when he wrote it, in the time of his life. Older steps have none. came: what he did for it since then. had: how many he had of what he wants to find. See cameOf()
@@ -308,12 +301,15 @@ const NO_NAME = new Set('a and as at back by come comes for from he her him i if
 export class Wishes {
   #file: string
   #old: Shelf<Wish>
-  #f: { next: number; wishes: Wish[] }
+  #f: { next: number; wishes: Wish[]; best?: Record<string, number> } // best: the most that he ever had of each stuff, and of the work in each thing, when an act last left all as it was. See Rounds.left()
   #vain = new Map<string, number>() // what he tried in vain for the one in front since it stands there, and how often. Not saved: after a new start it counts from the beginning
   #spoke = new Map<number, number>() // when the person of this wish last spoke
 
   constructor(dir: string) { this.#old = new Shelf(dir, 'wishes', w => w.id); this.#file = join(dir, 'wishes.json'); this.#f = load(this.#file, { next: 1, wishes: [] }) }
   #save() { save(this.#file, this.#f) }
+  get best(): Readonly<Record<string, number>> | undefined { return this.#f.best }
+  /** An older save has a wish that stands still and not the most that he ever had. What is there at the start counts as that. */
+  startsWith(best: Record<string, number>) { if (!this.#f.best && this.open.some(w => this.stuck(w))) { this.#f.best = best; this.#save() } }
 
   /** Also those that ended long ago. */
   get all(): readonly Wish[] { return this.#old.with(this.#f.wishes) }
@@ -330,8 +326,6 @@ export class Wishes {
     if (this.full(when)) return undefined
     const each = grows('needs') ? eachOf(when) : undefined
     const w: Wish = { id: this.#f.next++, at: now, text: cut(text, LONG), when: cut(when, 80), due: each ? nextOf(each, now) : timeOf(when, now, born, away), is: 'open', ended: null, met: now, ...(each && { each }) }
-    const old = this.#f.wishes.find(o => this.stuck(o) && (o.is === 'open' || now - o.ended! < 3 * DAY) && sameWish(o, text))
-    if (old) w.still = { ...old.still! } // the same in other words stands as still as before
     this.#f.wishes = [...this.#f.wishes, w]
     this.#save()
     return w
@@ -502,7 +496,7 @@ export class Wishes {
   /** Only with "turns": he tried this for it, and it came to nothing. When the same comes to nothing again and again, another wish has its turn. */
   vain(w: Wish, tried: string) { if (grows('turns') && w === this.front) this.#vain.set(tried, (this.#vain.get(tried) ?? 0) + 1) }
   /** Only with "turns": he did something for this wish, and it left all as it was. Long work is never one of these: each load that he brings and each hour of digging leaves something behind. */
-  asBefore(w: Wish) { if (grows('turns')) { w.still = { ...w.still, times: (w.still?.times ?? 0) + 1 }; this.#save() } }
+  asBefore(w: Wish, best?: Record<string, number>) { if (grows('turns')) { if (best) this.#f.best = best; w.still = { ...w.still, times: (w.still?.times ?? 0) + 1 }; this.#save() } }
   /** Something about it is different now, so it counts from the beginning, and it can lead his day again. */
   different(w: Wish) { if (w.still) { delete w.still; this.#save() } }
   /** So much was in vain that it does not lead his day, until something about it is different. He still has it, and he can still do something for it. */
@@ -559,7 +553,7 @@ export class Wishes {
       if (eachIn(twin) && !eachIn(w) && when === undefined) Object.assign(w, { when: twin.when, due: twin.due, each: twin.each, ...(twin.came && { came: twin.came }), ...(twin.missed && { missed: twin.missed }), ...(twin.thing && { thing: twin.thing }) })
       this.end(twin, 'dropped', now)
     }
-    if (text) { if (!sameWish(w, text)) delete w.still; w.text = cut(text, LONG) } // other words for another thing are a new beginning
+    if (text) { if (!alike(w.text, text)) delete w.still; w.text = cut(text, LONG) } // other words for another thing are a new beginning
     if (when !== undefined) { this.#at(w, when, now, born, away) }
     w.met = now
     this.#save()

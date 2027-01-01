@@ -22,7 +22,9 @@ function life(t: TestContext) {
   const a = his(t, DRY, 'home,turns,better'), { w, s, dir, clock } = a, h = house(w), memory = new Memory(dir), { wishes } = memory, replies: object[][] = [], read: string[] = []
   a.stand(outOf(h, 0.4, 0.4))
   const client = { messages: { create: async (p: Anthropic.MessageCreateParamsNonStreaming) => { read.push((p.messages.at(-1)!.content as Anthropic.ContentBlockParam[]).flatMap(b => (b.type === 'text' ? [b.text] : b.type === 'tool_result' ? [JSON.stringify(b.content)] : [])).join('\n')); const content = replies.shift() ?? [{ type: 'text', text: 'Hm.' }]; return { content, stop_reason: content.some(b => 'name' in b) ? 'tool_use' : 'end_turn', usage: { input_tokens: 100, output_tokens: 10, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, cache_creation: null } } as unknown as Anthropic.Message } } }
-  const mind = new Mind({ world: w, client, purse: new Purse(dir, 5, () => w.now()), see: async () => Buffer.from('x'), model: 'claude-haiku-5-5', gap: 0, memory, journal: new Journal(dir) })
+  const start = (memory: Memory) => new Mind({ world: w, client, purse: new Purse(dir, 5, () => w.now()), see: async () => Buffer.from('x'), model: 'claude-haiku-5-5', gap: 0, memory, journal: new Journal(dir) })
+  let mind = start(memory)
+  const anew = () => { const m = new Memory(dir); mind = start(m); return { stuck: (id: number) => m.wishes.stuck(m.wishes.find(id)!) } } // a new start of the program
   let n = 0
   const think = async (...acts: Act[]) => {
     a.well(); Object.assign(s, { drank: w.now(), washed: w.now() })
@@ -30,7 +32,7 @@ function life(t: TestContext) {
     let over = false; const done = mind.think().finally(() => { over = true }); await clock.run(clock.now() + 8 * HOUR, () => over); assert(over); await done
     await clock.run(clock.now() + 2 * HOUR, () => s.activity.kind === 'idle')
   }
-  return { ...a, h, memory, wishes, think, read, front: () => wishes.front?.id }
+  return { ...a, h, memory, wishes, think, anew, read, front: () => wishes.front?.id }
 }
 const wish = (a: ReturnType<typeof life>, text: string, ...steps: string[]) => { const w = a.wishes.add(text, '', a.w.now() - DAY, DRY)!; a.wishes.plan(w, steps.map(text => ({ text })), false, a.w.now()); return w }
 
@@ -115,15 +117,18 @@ test('what is eaten or burned and then brought again is new each time: fish for 
 })
 
 test('a fire that burns is different for a wish about a fire', () => {
-  const none = { built: [], more: [], again: false, sure: true }
+  const none = { built: [], more: [], again: false }
   assert.equal(changes('A fire burns in my home', none, ['Made a fire'], '2 sticks 2 grass rub a flame'), true); assert.equal(changes('To swim to the island', none, ['Made a fire'], 'a flame'), false)
+  assert.equal(changes('To be warm in my home', none, ['Made a fire'], 'rub a flame'), true)
 })
 
-test('the same wish in other words is still the one that stands still, and another wish is not', t => {
-  const a = barsOf(t); for (let i = 0; i < 8; i++) a.wishes.asBefore(a.up)
-  const add = (text: string) => a.wishes.add(text, '', a.w.now(), DRY)!
-  for (const text of ['A rope and stones for a swing', 'The roof is whole and dry', 'To tie up my boat']) { const w = add(text); assert(!a.wishes.stuck(w), text); a.wishes.end(w, 'dropped', a.w.now()) }
-  assert(a.wishes.stuck(add('The bars tied up there at last'))); a.wishes.end(a.up, 'done', a.w.now()); assert(a.wishes.stuck(add('The heavy bars are up under the roof')))
+test('a new wish is free, also with words of the one that stands still, and it can lead', async t => {
+  for (const text of ['To mend the right half of my roof with long grass', 'Long grass tied thick on the right half of the roof', 'To tie the dog with a rope']) {
+    const a = barsOf(t), { wishes } = a; wishes.change(a.up, 'All that lies on the left half of my roof is tied fast and still there', undefined, a.w.now(), DRY)
+    wishes.plan(a.up, [{ text: 'Tie the long grass on the left half of the roof with rope' }], false, a.w.now()); wishes.workOn(a.up, a.w.now()); for (let i = 0; i < 8; i++) wishes.asBefore(a.up)
+    wishes.end(a.garden, 'dropped', a.w.now()); const w = wishes.add(text, '', a.w.now(), DRY)!; assert.equal(w.still, undefined, text)
+    wishes.plan(w, [{ text: 'Gather what it needs' }], false, a.w.now()); await a.think(); assert(wishes.stuck(a.up)); assert.equal(a.front(), w.id, text)
+  }
 })
 
 test('no wish has an open step: one whose steps are all done leads, and he reads that they are done', async t => {
@@ -134,7 +139,14 @@ test('no wish has an open step: one whose steps are all done leads, and he reads
   wishes.plan(a.garden, [{ text: 'Dig a bed for the carrots' }], false, a.w.now()); await a.think(); assert.equal(a.front(), a.garden.id)
 })
 
-test('after a new start what he has again is not more than ever, and a wish that stands still stays so', () => {
-  const r = new Rounds(), look = (n: number, h: number) => r.left({ carry: { rope: { n, old: 0, wet: 0 } }, heaps: [], built: [] } as never, h * HOUR)
-  look(1, 0); assert.equal(changes('A rope over the beam', look(2, 1), [], ''), false); assert.equal(changes('A rope over the beam', look(3, 30), [], ''), true)
+test('the most that he ever had is saved: after a new start only more than that is more, and honest stock work frees the wish', t => {
+  const a = barsOf(t), look = (r: Rounds, n: number, h: number) => r.left({ carry: n ? { stone: { n, old: 0, wet: 0 } } : {}, heaps: [], built: [] } as never, h * HOUR), frees = (l: ReturnType<typeof look>) => changes('A wall of stones', l, [], 'stones')
+  const r = new Rounds(); look(r, 20, 0); look(r, 5, 1); a.wishes.asBefore(a.up, r.best)
+  const again = new Rounds(new Wishes(a.dir).best); look(again, 5, 2); assert.equal(frees(look(again, 12, 3)), false, 'he had more before'); assert.equal(frees(look(again, 21, 4)), true)
+  const old = new Rounds(undefined); look(old, 5, 0); assert.equal(frees(look(old, 4, 1)), false); assert.equal(frees(look(old, 9, 2)), true, 'an old save: what lay there at the start')
+})
+
+test('his mind goes on with the saved amounts', async t => {
+  const a = barsOf(t); a.wishes.change(a.up, 'A rope hangs high over the beam', undefined, a.w.now(), DRY); for (let i = 0; i < 8; i++) a.wishes.asBefore(a.up, { rope: 3 })
+  const mind = a.anew(); await a.think(); a.holds({ rope: 3 }); await a.think(['look_at', { target: 'rope' }]); assert(mind.stuck(a.up.id)); a.holds({ rope: 4 }); await a.think(['look_at', { target: 'rope' }]); assert(!mind.stuck(a.up.id))
 })
