@@ -16,7 +16,7 @@ const PEGS = [
   tries('hammer', ['3 sticks', '1 stone'], 'three pegs in the wall, to hang the axe, the spear and the rope', 'left wall'), tries('drive', ['4 short sticks'], 'pegs in the wall so my tools hang and do not lie on the floor'), tries('make', ['3 sticks'], 'pegs in the wall for my tools'),
   tries('push', ['1 stick'], 'a stick pushed into the wall to hang my cloak on', 'back wall of the house'), tries('make', ['4 sticks'], 'hooks to hang my tools on', 'house', 'inside'), tries('tie', ['3 sticks', '1 rope'], 'hooks on the wall for the axe and the digging stick', 'back wall'),
   tries('wedge', ['3 sticks'], 'between the stones of the wall, so I can hang my tools up off the floor', 'right wall'), tries('put', ['2 sticks'], 'pegs', 'the back wall'), tries('hit', ['4 sticks'], 'pegs to hang my things on, off the floor', 'wall of the house'),
-  tries('build', ['5 sticks'], 'a row of pegs on the back wall, one for each tool'), tries('push', ['4 sticks'], 'pegs in the wall to hold my tools', 'back wall'), tries('push', ['4 sticks'], 'pegs for the wall, to hang my tools on', 'back wall'), tries('push', ['4 sticks'], 'pegs that stay tight in the wall and keep my axe off the floor', 'back wall'),
+  tries('build', ['5 sticks'], 'a row of pegs on the back wall, one for each tool'), tries('push', ['4 sticks'], 'pegs in the wall to hold my tools', 'back wall'), tries('push', ['4 sticks'], 'pegs for the wall, to hang my tools on', 'back wall'), tries('push', ['4 sticks'], 'pegs that stay tight in the wall and keep my axe off the floor', 'back wall'),  tries('push', ['4 sticks'], 'good strong pegs', 'back wall'), tries('push', ['4 sticks'], 'make wall pegs for my axe', 'back wall'), tries('make', ['3 sticks'], 'tight wall pegs for my rope', 'right wall'),
 ]
 /** His own words, out of his journal, and others that are work on something else. */
 const NOT = [
@@ -30,7 +30,7 @@ const NOT = [
   tries('tie', ['1 stick', '1 rope'], 'a hook on the line for fish'), tries('make', ['1 stick'], 'a hook to pull down a branch'), tries('push', ['3 sticks'], 'pegs that hold the door shut', 'door'), tries('tie', ['1 stick'], 'a hook on the door'), tries('push', ['2 sticks'], 'to hang the line from', 'back wall'),
   tries('push', ['2 poles'], 'to hang my tools on', 'wall'), tries('push', ['6 sticks'], 'pegs', 'roof'), tries('tie', ['6 sticks'], 'a shelf on the wall, off the floor', 'back wall'), tries('push', ['4 sticks'], 'pegs for a fence'), tries('make', ['2 sticks'], 'a peg'), tries('stack', ['12 sticks'], 'up from the floor by the wall', 'back wall'),
   tries('push', ['4 sticks'], 'pegs to hold the wall', 'back wall'), tries('push', ['4 sticks'], 'pegs to keep the wall tight', 'back wall'), tries('push', ['4 sticks'], 'pegs, so the wall stays up', 'back wall'), tries('push', ['4 sticks'], 'pegs for the wall', 'back wall'), tries('hammer', ['4 sticks', '1 stone'], 'pegs for the back wall'),
-  tries('push', ['4 sticks'], 'pegs in the wall to keep it tight', 'back wall'), tries('push', ['4 sticks'], 'pegs to hold the sticks of the wall', 'back wall'), tries('fix', ['4 sticks'], 'fix the wall with pegs', 'back wall'),
+  tries('push', ['4 sticks'], 'pegs in the wall to keep it tight', 'back wall'), tries('push', ['4 sticks'], 'strong pegs to keep the wall tight', 'back wall'), tries('push', ['4 sticks'], 'pegs, to make the wall strong', 'back wall'), tries('push', ['4 sticks'], 'pegs to hold the sticks of the wall', 'back wall'), tries('fix', ['4 sticks'], 'fix the wall with pegs', 'back wall'),
   tries('push', ['3 sticks'], 'hooks to hang things on', 'tree'), tries('put', ['5 sticks'], 'off the floor', 'back wall'), tries('tie', ['3 sticks'], 'to hang my axe on the wall', 'wall'),
 ]
 test('he makes pegs only when his own words say so', () => {
@@ -157,4 +157,12 @@ test('what somebody else put there is told and taken as his own, and a find that
   const a = await pegged(t); const b = a.pegs()[0]!; a.s.heaps = [{ id: 'h900', x: b.x, z: b.z, in: b.id, for: 'for the winter', has: { rope: { n: 1, old: 0, wet: 0 } } }]; a.to(0, 0); a.holds({ 'stone axe': 1 })
   await a.act('put_down', { what: 'stone axe' }); assert.deepEqual(a.on(), { rope: 1, 'stone axe': 1 }); SHOW((await a.act('gather', { what: 'rope' })).says); assert.equal(a.s.carry.rope!.n, 1)
   const cap = a.s.items.find(i => i.id === 'cap')!; for (const v of [0, 5]) { a.to(0, v); a.s.holding = cap.id; const says = SHOW((await a.act('try', tries('hang', [cap.name], '', 'pegs'))).says); assert.match(says, /The red cap does not stay on the pegs\. You still hold it\.$/); assert.equal(a.s.holding, cap.id) }
+})
+test('his rope or his axe hangs inside and he works outside behind that wall: he hears where it hangs, and nothing breaks', async t => {
+  const a = await pegged(t, 'back'), b = a.pegs()[0]!; a.s.heaps = [{ id: 'h900', x: b.x, z: b.z, in: b.id, has: { rope: { n: 1, old: 0, wet: 0 }, 'stone axe': { n: 1, old: 0, wet: 0 } } }]
+  for (const [words, what] of [[tries('tie', ['4 sticks', 'rope'], 'a rack to dry fish on'), 'rope'], [tries('tie', ['4 sticks', '1 rope'], 'a shelf'), 'rope'], [tries('cut', ['1 pole', 'stone axe'], 'short sticks'), 'stone axe'], [tries('cut', ['1 pole', 'my axe'], 'a sharp end'), 'stone axe'], [tries('tie', ['4 sticks'], 'a rack, tied with my rope'), 'rope']] as const) {
+    a.to(0, -2.5); a.s.carry = {}; a.holds({ stick: 4, pole: 1 }); const built = a.s.built.length, { says } = await a.act('try', { ...words }); SHOW(`${JSON.stringify(words)}: ${says}`)
+    assert.match(says, new RegExp(`^Your ${what} hangs on the pegs in the back wall of your house\\.`)); assert.doesNotMatch(says, /rolls off|break/); assert.deepEqual([a.all('stick'), a.all('pole'), a.all('rope'), a.all('stone axe'), a.s.built.length], [4, 1, 1, 1, built])
+  }
+  a.to(0, 0); a.s.carry = {}; a.holds({ stick: 4 }); assert.doesNotMatch(SHOW((await a.act('try', tries('tie', ['4 sticks', 'rope'], 'a rack to dry fish on'))).says), /hangs on the pegs/) // inside it is beside him
 })
