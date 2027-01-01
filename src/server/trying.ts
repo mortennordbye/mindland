@@ -1571,8 +1571,8 @@ export class Trying {
     const b = partOf(house, 'beams'), kinds = Object.keys(have).filter(k => !stuff(k).tool), of = list(kinds.map(k => (have[k] === 1 ? stuff(k).one : plainOf(k)))), them = kinds.length > 1 || have[kinds[0]!]! > 1
     if (!kinds.length || !['tie', 'weave', 'hang', 'lean', 'stack', 'spread'].includes(act) || namesIn(idea).some(o => o.first && o.what !== 'beams' && o.what !== 'some roof' && !have[o.what])) return
     const mends = (role: string) => kinds.some(k => form('beams').roles[role]!.is(stuff(k)) > 0), binds = !mends('long') && kinds.every(k => (stuff(k).bend ?? 0) > 0 && !stuff(k).leafy)
-    const takes = (p: Built) => p.left > 0 && form(p.what as FormName).by.includes(act) && Object.entries(form(p.what as FormName).roles).some(([n, r]) => !r.stays && (p.mix[n]?.has ?? 0) < r.need - 1e-6 && kinds.some(k => r.is(stuff(k)) > 0)), open = house.parts.find(p => p.what === 'roof' && takes(p))
-    if (!b || b.left > 0) return !binds ? undefined : b && takes(b) ? this.goOn(called(b), STRETCH, have) : this.#fail(act, b ? `The ${called(b)} are not done, and they need no more ${of}.` : `No beams lie on the posts, and the ${of} ${them ? 'have' : 'has'} nothing to go round. ${them ? 'They come' : 'It comes'} down again.`, {}, 0.05)
+    const needs = (p: Built) => p.left > 0 && Object.entries(form(p.what as FormName).roles).some(([n, r]) => !r.stays && (p.mix[n]?.has ?? 0) < r.need - 1e-6 && kinds.some(k => r.is(stuff(k)) > 0)), open = house.parts.find(p => p.what === 'roof' && form('roof').by.includes(act) && needs(p))
+    if (!b || b.left > 0) return !binds ? undefined : b && needs(b) ? this.goOn(called(b), STRETCH, have) : this.#fail(act, b ? `The ${called(b)} are not done, and they need no more ${of}.` : `No beams lie on the posts, and the ${of} ${them ? 'have' : 'has'} nothing to go round. ${them ? 'They come' : 'It comes'} down again.`, {}, 0.05)
     if (open) return this.goOn(called(open), STRETCH, have)
     if (!binds && /\b(walls?|gaps?|holes?|wind)\b/i.test(idea) && house.parts.some(p => p.what === 'wall' && (p.left > 0 || p.wear > 0.1))) return // he closes the wall under it
     if (!binds) {

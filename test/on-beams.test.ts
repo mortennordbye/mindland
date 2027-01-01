@@ -88,3 +88,12 @@ test('no beams lie there yet, or they are half done: the rope is not for a wall'
     assert.match(says, /\bbeams\b/, `${half} ${says}`); assert.doesNotMatch(says, /wall/, says)
   }
 })
+
+test('half done beams that lack rope take it, with each word for the act, and only full ones need no more', async t => {
+  for (const action of ['weave', 'tie']) for (const full of [false, true]) {
+    const a = inHouse(t)
+    a.s.built = a.s.built.flatMap(b => (b.what === 'roof' ? [] : b.what !== 'beams' ? [b] : [{ ...b, left: b.work / 2, mix: Object.fromEntries(Object.entries(b.mix).map(([k, m]) => [k, k === 'lace' ? { ...m, has: full ? m.need : 0 } : m])) }])); a.holds({ rope: 4 })
+    const { says } = await a.act('try', { action, things: ['4 ropes'], on: 'beam', idea: 'the rope round the beams' }), has = a.part('beams').mix.lace!.has
+    assert.match(says, /\bbeams\b/, says); assert.equal(/need no more/.test(says), full, `${action} ${says}`); if (!full) assert(has > 0, `${action} ${says}`)
+  }
+})
