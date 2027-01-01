@@ -1,8 +1,8 @@
 /** node tools/place-probe.ts raw=<folder with his raw log> life=<copy of his data folder> out=<folder>   picks the evenings, checks the requests and says what they could cost. It sends nothing
- *  node --env-file-if-exists=.env tools/place-probe.ts raw=... life=... out=... ask=yes [first=1] [seed=1] [v=1]   asks. The same words again go on where it stopped. first: only so many moments
- *  node tools/place-probe.ts raw=... life=... out=... tell=yes [v=1]   the table again
+ *  node --env-file-if-exists=.env tools/place-probe.ts raw=... life=... out=... ask=yes [first=1] [seed=1] [v=2]   asks. The same words again go on where it stopped. first: only so many moments
+ *  node tools/place-probe.ts raw=... life=... out=... tell=yes [v=2]   the table again. v=1 was a list of pieces, v=2 is the field as it is now, and v=3 is the same field without the line
  *  The probe of "order": does he say how he wants his place, when the sleep has a place for it, and does the rest of his evening stay as good?
- *  The same real evening, once as it was and once with the field and one line more, two answers each. A moment is picked by its hour and by what he was told, never by what he said then.
+ *  The same real evening, once as it was and once with the field and one line more, two answers each. With v=3 the line stays out: on his first evening there is nothing that he wanted before. A moment is picked by its hour and by what he was told, never by what he said then.
  *  It never spends more than MOST for all runs into one folder together. The log has no pictures and no signed thinking, so both requests go without them. His log and his data are only read, and out must be outside of this repository. */
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -17,7 +17,7 @@ import { KNOWS_TONGUE, knowsNow } from '../src/server/knows.ts'
 import { CONTACT, EACH_BEGINS, FACTS, ROWS, RULES, VOICE, type Client } from '../src/server/mind.ts'
 import { toolsFor } from '../src/server/mind-tools.ts'
 import { whole } from '../src/server/speech.ts'
-import { beforeIn, given, listIn, MY_PLACE, said, WHERE } from '../src/server/then.ts'
+import { AT_HOME, beforeIn, given, GOES_TO, listIn, said, STAYS, WHERE } from '../src/server/then.ts'
 import { World } from '../src/server/world.ts'
 import { dayNumber, hourOf } from '../src/shared/clock.ts'
 import { namesIn, parse, whichOf } from '../src/shared/craft.ts'
@@ -84,11 +84,11 @@ export function withLine(text: string): string {
 }
 export type Kit = { system: (at: number) => string; tools: Record<Arm, Anthropic.Tool[]> }
 /** As the mind sends it, see Mind#think. The cache is the short one: it changes the price and no answer. */
-export function requestOf(m: Evening, arm: Arm, kit: Kit): Anthropic.MessageCreateParamsNonStreaming {
+export function requestOf(m: Evening, arm: Arm, kit: Kit, line = true): Anthropic.MessageCreateParamsNonStreaming {
   const keep = { type: 'ephemeral' as const }, last = m.talk.at(-1)!, content = last.content as Anthropic.ContentBlockParam[], end = content.at(-1) as Anthropic.TextBlockParam
   return whole({
     model: MODEL, max_tokens: 16_000, system: [{ type: 'text' as const, text: kit.system(m.at), cache_control: keep }], tools: kit.tools[arm], thinking: { type: 'adaptive' as const, display: 'summarized' as const }, output_config: { effort: 'medium' as const }, cache_control: keep,
-    messages: arm === 'as it was' ? m.talk : [...m.talk.slice(0, -1), { role: 'user' as const, content: [...content.slice(0, -1), { type: 'text' as const, text: withLine(end.text) }] }],
+    messages: arm === 'as it was' || !line ? m.talk : [...m.talk.slice(0, -1), { role: 'user' as const, content: [...content.slice(0, -1), { type: 'text' as const, text: withLine(end.text) }] }],
   })
 }
 /** His tools as the program gives them now, and his first text with the rules that he had on that day. same: the tools are byte for byte those of his last real conversation, and the first text too. */
@@ -108,14 +108,14 @@ export function kitOf(life: string): { kit: Kit; state: State; same: { tools: bo
   return { kit: { system, tools: { 'as it was': was, 'with the field': now } }, state, same: { tools: JSON.stringify(was) === JSON.stringify(talk.tools), system: bare(system(talk.at)) === bare(talk.system) } }
 }
 /** What is not the same in the two requests but for the field and the line, or in the first one and the log. Empty: all is right. */
-export function faults(m: Evening, kit: Kit, raw?: Sent): string[] {
-  const a = structuredClone(requestOf(m, 'as it was', kit)), b = structuredClone(requestOf(m, 'with the field', kit)), out: string[] = []
+export function faults(m: Evening, kit: Kit, raw?: Sent, line = true): string[] {
+  const a = structuredClone(requestOf(m, 'as it was', kit)), b = structuredClone(requestOf(m, 'with the field', kit, line)), out: string[] = []
   const last = (p: typeof a) => (p.messages.at(-1)!.content as Anthropic.ContentBlockParam[]).at(-1) as Anthropic.TextBlockParam, was = last(a).text
   if (raw && JSON.stringify((a.messages.at(-1)!.content as Anthropic.ContentBlockParam[]).map(c => (c.type === 'tool_result' ? { result_of: c.tool_use_id, text: c.content } : c.type === 'text' ? c.text : c))) !== JSON.stringify(whole(raw.filter(o => o !== PICTURE)))) out.push('not what the log has')
-  if (last(b).text.replace(/\n+You wanted the sticks outside[^\n]*/, '') !== was || last(b).text.split(LINE).length !== 2) out.push('the last text has more than the line')
+  if (last(b).text.replace(/\n+You wanted the sticks outside[^\n]*/, '') !== was || last(b).text.split(LINE).length !== (line ? 2 : 1)) out.push('the last text has more than the line')
   last(b).text = was
   const s = b.tools!.find((t): t is Anthropic.Tool => 'input_schema' in t && t.name === 'sleep')!, p = s.input_schema.properties as Record<string, unknown>
-  if (!p[MY_PLACE]) out.push('no field'); delete p[MY_PLACE]; s.input_schema.required = s.input_schema.required!.filter(k => k !== MY_PLACE)
+  for (const f of [AT_HOME, GOES_TO]) { if (!p[f]) out.push('no field'); delete p[f]; s.input_schema.required = s.input_schema.required!.filter(k => k !== f) }
   if (JSON.stringify(a) !== JSON.stringify(b)) out.push('more than the field is not the same')
   return out
 }
@@ -123,7 +123,11 @@ export function faults(m: Evening, kit: Kit, raw?: Sent): string[] {
 export type Row = { v: number; id: number; day: number; arm: Arm; turn: number; stop: string | null; usage: Anthropic.Usage; usd: number; content: Anthropic.ContentBlock[] }
 type Piece = { what?: unknown; where?: unknown }
 export const sleepIn = (r: Row) => (r.stop === 'tool_use' ? r.content.find(b => b.type === 'tool_use' && b.name === 'sleep') as Anthropic.ToolUseBlock | undefined : undefined)
-export const piecesIn = (r: Row): Piece[] => given((sleepIn(r)?.input as Record<string, unknown> | undefined)?.[MY_PLACE]).map(p => (p && typeof p === 'object' ? p as Piece : { what: p })).filter(p => said(p.what) || said(p.where))
+/** In the first version it was a list. A thing that stays where it is, or a place without a thing, is no piece. */
+export function piecesIn(r: Row): Piece[] {
+  const i = sleepIn(r)?.input as Record<string, unknown> | undefined
+  return r.v === 1 ? given(i?.my_place).map(p => (p && typeof p === 'object' ? p as Piece : { what: p })).filter(p => said(p.what) || said(p.where)) : said(i?.[AT_HOME]) && i![GOES_TO] !== STAYS ? [{ what: i![AT_HOME], where: i![GOES_TO] }] : []
+}
 
 /** Lines that say what lies near him or what he holds. */
 const HAS = /^(?:On the (?:floor|ground)|In (?:your|a|the)|Under |Hanging|On (?:your|a|the)|You have|Here at home|\d)|\b(?:lie|lies|hangs?) /
@@ -168,25 +172,26 @@ if (import.meta.main) {
   const fail = (why: string): never => { console.error(why); process.exit(1) }
   const given_ = Object.fromEntries(process.argv.slice(2).map(a => { const i = a.indexOf('='); return i < 0 ? [a, ''] : [a.slice(0, i), a.slice(i + 1)] }))
   if (!given_.raw || !given_.life || !given_.out || Object.keys(given_).some(k => !['raw', 'life', 'out', 'ask', 'tell', 'first', 'seed', 'v'].includes(k))) fail('Use: node tools/place-probe.ts raw=<folder> life=<folder> out=<folder> [ask=yes] [tell=yes] [first=moments] [seed=1] [v=1]. Without ask=yes it sends nothing.')
-  const out = resolve(given_.out!), v = Number(given_.v ?? 1), seed = Number(given_.seed ?? 1), root = realpathSync(join(import.meta.dirname, '..'))
+  const out = resolve(given_.out!), v = Number(given_.v ?? 2), line = v !== 3, seed = Number(given_.seed ?? 1), root = realpathSync(join(import.meta.dirname, '..'))
   mkdirSync(out, { recursive: true }); if ((realpathSync(out) + sep).startsWith(root + sep)) fail('out must not be in this repository.')
   const { kit, state, same } = kitOf(given_.life!), all = eveningsOf(given_.raw!, given_.life!), { moments, pool, late } = pick(all, seed), file = join(out, 'answers.jsonl'), rows = () => (existsSync(file) ? lines<Row>(readFileSync(file, 'utf8')) : [])
   if (given_.tell) { console.log(tell(rows(), moments, state, v)); process.exit(0) }
-  const log = new Map(readdirSync(given_.raw!).filter(f => /\.jsonl(\.gz)?$/.test(f)).flatMap(f => { const d = readFileSync(join(given_.raw!, f)); return lines<Raw>((f.endsWith('.gz') ? gunzipSync(d) : d).toString('utf8')) }).map(r => [r.id, r.sent as Sent])), wrong = moments.flatMap(m => faults(m, kit, log.get(m.id)).map(f => `#${m.id}: ${f}`))
+  const log = new Map(readdirSync(given_.raw!).filter(f => /\.jsonl(\.gz)?$/.test(f)).flatMap(f => { const d = readFileSync(join(given_.raw!, f)); return lines<Raw>((f.endsWith('.gz') ? gunzipSync(d) : d).toString('utf8')) }).map(r => [r.id, r.sent as Sent])), wrong = moments.flatMap(m => faults(m, kit, log.get(m.id), line).map(f => `#${m.id}: ${f}`))
   console.log(`${late} sleeps after ${DUSK}:00 on days ${FROM} to ${TO}, ${pool} with a roof on the house, ${moments.length} chosen: ${[...Map.groupBy(moments, m => m.day)].sort((a, b) => a[0] - b[0]).map(([d, l]) => `day ${d}: ${l.map(m => m.id).sort().join(' ')}`).join('; ')}`)
   console.log(`Tools like his last real ones: ${same.tools}. First text, without the rules: ${same.system}. Requests that are wrong: ${wrong.join('; ') || 'none'}`)
   const till = new Till(MOST, join(out, 'spent.jsonl')), done = new Set(rows().map(r => `${r.arm === 'as it was' ? 1 : r.v} ${r.id} ${r.arm} ${r.turn}`)), few = given_.first ? moments.slice(0, Number(given_.first)) : moments
   const roll = dice(seed + 1), chains = few.flatMap(m => ARMS.map(arm => ({ m, arm, k: roll(), turns: Array.from({ length: TWICE }, (_, i) => i + 1).filter(t => !done.has(`${arm === 'as it was' ? 1 : v} ${m.id} ${arm} ${t}`)) }))).filter(c => c.turns.length).sort((a, b) => a.k - b.k)
-  const calls = chains.reduce((n, c) => n + c.turns.length, 0), worst = chains.reduce((n, c) => n + c.turns.length * top(requestOf(c.m, c.arm, kit)), 0), usual = chains.reduce((n, c) => { const size = Math.round(sizeOf(requestOf(c.m, c.arm, kit)) * 1.35); return n + priceOf(MODEL, { input_tokens: 0, cache_creation_input_tokens: size, cache_read_input_tokens: size * (c.turns.length - 1), output_tokens: 400 * c.turns.length } as Anthropic.Usage) }, 0)
+  const calls = chains.reduce((n, c) => n + c.turns.length, 0), worst = chains.reduce((n, c) => n + c.turns.length * top(requestOf(c.m, c.arm, kit, line)), 0), usual = chains.reduce((n, c) => { const size = Math.round(sizeOf(requestOf(c.m, c.arm, kit, line)) * 1.35); return n + priceOf(MODEL, { input_tokens: 0, cache_creation_input_tokens: size, cache_read_input_tokens: size * (c.turns.length - 1), output_tokens: 400 * c.turns.length } as Anthropic.Usage) }, 0)
   console.log(`${calls} calls: about $${usual.toFixed(3)}, the dearest that could be $${worst.toFixed(2)}. Spent before: $${till.spent.toFixed(4)} of $${MOST}. No call goes out that could pass the limit.`)
-  if (!given_.ask) { const a = requestOf(moments[0]!, 'with the field', kit); console.log(`\nNothing was sent. The last text of #${moments[0]!.id}:\n${textOf(a.messages.at(-1)!)}\n\n${JSON.stringify((a.tools as Anthropic.Tool[]).find(t => t.name === 'sleep'), null, 1)}`); process.exit(0) }
+  if (!given_.ask) { const a = requestOf(moments[0]!, 'with the field', kit, line); console.log(`\nNothing was sent. The last text of #${moments[0]!.id}:\n${textOf(a.messages.at(-1)!)}\n\n${JSON.stringify((a.tools as Anthropic.Tool[]).find(t => t.name === 'sleep'), null, 1)}`); process.exit(0) }
+  if (v !== 2 && v !== 3) fail('The list of version 1 is gone. Its answers can only be told again.')
   if (wrong.length || !same.tools || !same.system) fail('The requests are not right, so nothing was sent.')
   if (!process.env.ANTHROPIC_API_KEY) fail('There is no key (ANTHROPIC_API_KEY).')
   const real: Client = new Anthropic(CONTACT); let row = 0
   const work = async () => { for (let c = chains.shift(); c; c = chains.shift()) for (const turn of c.turns) {
     if (till.out || row >= 3) return
     try {
-      const was = till.client(real, { pair: c.m.id, arm: c.arm === 'as it was' ? 'without' : 'with' }), r = await was.messages.create(requestOf(c.m, c.arm, kit)); row = 0
+      const was = till.client(real, { pair: c.m.id, arm: c.arm === 'as it was' ? 'without' : 'with' }), r = await was.messages.create(requestOf(c.m, c.arm, kit, line)); row = 0
       appendFileSync(file, JSON.stringify({ v: c.arm === 'as it was' ? 1 : v, id: c.m.id, day: c.m.day, arm: c.arm, turn, stop: r.stop_reason, usage: r.usage, usd: priceOf(MODEL, r.usage), content: r.content } satisfies Row) + '\n')
     } catch (e) { row++; console.error(`#${c.m.id} ${c.arm}: ${(e as Error).message.slice(0, 300)}`) }
   } }

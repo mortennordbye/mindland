@@ -32,17 +32,14 @@ const EVENING = {
   [BEFORE]: { ...FIELD, description: 'What you still do before you lie down, one act after the other: dry stuff that lies under the open sky goes under your roof, a tool that you left goes to your bed. It is empty when all of it lies where it should.' },
   [TOMORROW]: text('The one piece of work that you go at tomorrow, when you have eaten. One thing only, in a few words. It can be empty.'),
 }
-/** Only with "order": how he wants his place to be, a few pieces. Nothing reads it yet. The sides are those of his house, so without a house with a roof he does not have it. */
-export const MY_PLACE = 'my_place'
+/** Only with "order": one thing of his that shall have another place, and which. Nothing reads it yet. The sides are those of his house, so without a house with a roof he does not have it. A list of pieces was tried first with his real model, and he left it empty. */
+export const AT_HOME = 'at_home', GOES_TO = 'goes_to', STAYS = 'where it is now'
 export const WHERE = ['inside by the left wall', 'inside by the right wall', 'inside by the back wall', 'outside by the left wall', 'outside by the right wall', 'behind the house', 'beside the door', 'by the fire', 'gone'] as const
-const PIECES = {
-  type: 'array', maxItems: 3, description: 'How you want your place to be. Name only what shall be different from now. It is empty when you have nothing new to say.',
-  items: { type: 'object', required: ['what', 'where'], additionalProperties: false, properties: {
-    what: text('One thing or one kind of stuff, by its name: the sticks, a table, the old shelter.'),
-    where: { type: 'string', enum: [...WHERE], description: 'Where it shall be.' },
-  } },
+const PLACE = {
+  [AT_HOME]: text('The one thing, or the one kind of stuff, at your home that shall lie or stand in another place than now, or go away. By its name. One thing only. It can be empty.'),
+  [GOES_TO]: { type: 'string', enum: [...WHERE, STAYS], description: 'The place where it shall be.' },
 }
-export const withEvening = (all: Anthropic.Tool[], house = false): Anthropic.Tool[] => all.map(t => (t.name !== 'sleep' ? t : { ...t, input_schema: { ...t.input_schema, properties: { ...(t.input_schema.properties as object), ...EVENING, ...(house && { [MY_PLACE]: PIECES }) }, required: [...(t.input_schema.required ?? []), BEFORE, TOMORROW, ...(house ? [MY_PLACE] : [])] } }))
+export const withEvening = (all: Anthropic.Tool[], house = false): Anthropic.Tool[] => all.map(t => (t.name !== 'sleep' ? t : { ...t, input_schema: { ...t.input_schema, properties: { ...(t.input_schema.properties as object), ...EVENING, ...(house && PLACE) }, required: [...(t.input_schema.required ?? []), BEFORE, TOMORROW, ...(house ? [AT_HOME, GOES_TO] : [])] } }))
 
 export type Act = { name: string; input: Record<string, unknown> }
 /** An empty word, or the word "null", is no word. The model fills each place. */
