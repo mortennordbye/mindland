@@ -27,12 +27,13 @@ export type OnMind = { at: number; day: number; clock: string; feeling: string; 
   looksAfter?: { name: string; gave: string; seen: string; unsure: boolean; routine: string }[] // THINGS at most. fewer when it hurts. gave: "Fed him two times." seen: "Last look this morning." routine: "a habit in the morning", "no routine yet"
   between?: string[] // what is open between him and others. Only with "between"
   wonders?: string[] // his questions, in his own words. Only with "interest", and only when there are some
+  place?: { text: string; done: boolean }[] // how he wants his place to be, what is open first. Only with "order", and only when there is some
   learned?: string[] // the last bad time of a need, for one day after it, and while the same need presses again
 }
 /** when: "After this", "This evening", "Soon". text: his own words, cut only at the end of a clause. chosen: an act that he has chosen already, so it waits for nothing. */
 export type Next = { when: string; text: string; chosen?: true }
 /** Where his body, his things, what he did and what he builds come from. For a moment of the past it is the state of that moment, and only the last two are shown. World.grown has needs and ties, and World.habits the habits. row: only while his mind works or he does what he chose: from this step of his log on, an act without a result still comes. */
-export type Cares = { state: State; now: number; row?: number; needs?: Pick<NeedKeeper, 'all' | 'episodes' | 'quiet' | 'worst'>; ties?: Pick<Ties, 'all'>; habits?: Pick<HabitKeeper, 'of'>; wonders?: readonly string[]; between?: readonly string[]; job?: { when: string; text: string } | undefined } // job: the work that he named in the evening, only with "evening"
+export type Cares = { state: State; now: number; row?: number; needs?: Pick<NeedKeeper, 'all' | 'episodes' | 'quiet' | 'worst'>; ties?: Pick<Ties, 'all'>; habits?: Pick<HabitKeeper, 'of'>; wonders?: readonly string[]; between?: readonly string[]; place?: readonly { text: string; done: boolean }[]; job?: { when: string; text: string } | undefined } // job: the work that he named in the evening, only with "evening"
 
 const WANTS = 3, THINGS = 3, LESSONS = 2, BACK = 40 // so many steps back it looks for his last words
 const NOT_DONE: ReadonlySet<string> = new Set([STOPPED, LEFT])
@@ -192,13 +193,13 @@ function thing(t: Tie, now: number, h: Habit | undefined) {
   const seen = never ? `Made ${agoWords(t.since, now)}${unsure ? ', and he has not looked since' : ''}.` : `Last look ${agoWords(t.seen, now)}.${unsure ? ' He does not know how it stands.' : ''}`
   return { name: t.name[0]!.toUpperCase() + t.name.slice(1), gave: gaveWords(t), seen, unsure, routine: routineWords(h, now) }
 }
-function cared({ state, now, needs, ties, habits, wonders, between }: Cares, w: Wish | undefined, open: readonly Wish[]): Pick<OnMind, 'body' | 'waits' | 'looksAfter' | 'learned'> {
+function cared({ state, now, needs, ties, habits, wonders, between, place }: Cares, w: Wish | undefined, open: readonly Wish[]): Pick<OnMind, 'body' | 'waits' | 'looksAfter' | 'learned' | 'place'> {
   if (state.died) return {}
   const all = needs?.all.filter(n => n.step > 0) ?? [], worst = needs?.quiet ? needs.worst : undefined, about = w ? [w] : open
   const helps = (t: Tie) => Number(!!worst && HELPS[worst.key].some(g => t.gave[g])) // what can end the pain comes first
   const past = [...needs?.episodes ?? []].sort((a, b) => b.to - a.to).filter((e, i, l) => l.findIndex(o => o.need === e.need) === i)
   return {
-    ...(between?.length && { between: between.slice(-THINGS) }),
+    ...(place?.length && { place: [...place] }), ...(between?.length && { between: between.slice(-THINGS) }),
     ...(wonders?.length && { wonders: wonders.slice(0, THINGS) }),
     ...(needs && {
       body: all.map(n => ({ need: n.key, step: STEP_NAMES[n.step] as StepName, since: n.guess ? '' : sinceWords(n.since, now) })),

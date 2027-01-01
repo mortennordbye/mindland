@@ -63,21 +63,21 @@ export class DayList {
   job(s: State): Job | undefined { const j = this.#f.job; return grows('evening') && j && j.at >= Math.max(s.born, s.back.at(-1)?.at ?? 0) ? j : undefined }
   #keep(job: Job | undefined): void { const { job: _, ...rest } = this.#f; this.#f = { ...rest, ...(job && { job }) }; save(this.#file, this.#f) }
   /** He knocks off, and names it. When he names none, his last words of this evening about tomorrow count, and else the one that he had stays. later: those words. */
-  names(said: unknown, later: string | undefined, s: State, now: number, lived: number, open: readonly Wish[], front?: Wish): Job | undefined {
+  names(said: unknown, later: string | undefined, s: State, now: number, lived: number, open: readonly Wish[], front?: Wish, piece?: (text: string) => number | undefined): Job | undefined {
     const had = this.job(s), own = oneJob(said), text = own ?? (had && jobDay(had.at) === jobDay(now) ? undefined : oneJob(later))
-    if (text) this.#keep(jobOf(text, now, lived, open, front))
+    if (text) this.#keep(jobOf(text, now, lived, open, front, piece?.(text)))
     return this.job(s)
   }
   /** He did something for it. */
   touches(wish: number, lived: number): void { const j = this.#f.job; if (j?.wish === wish && grows('evening')) this.#keep({ ...j, lived }) }
   /** Its wish came in front on this day. After that he can choose another one, until the next morning. */
   leads(now: number): void { const j = this.#f.job; if (j) this.#keep({ ...j, led: dayOf(now) }) }
-  /** Is it over? He did it, its step or its wish is over, or he did nothing for it for two of his days. */
-  looks(s: State, now: number, lived: number, find: (id: number) => Wish | undefined): Job | undefined {
+  /** Is it over? He did it, its step or its wish is over, what he wanted at his place is so (placed), or he did nothing for it for two of his days. */
+  looks(s: State, now: number, lived: number, find: (id: number) => Wish | undefined, placed?: (id: number) => boolean | undefined): Job | undefined {
     const j = this.job(s)
     if (!j) return
     const texts = since(s, j.at), { did, whole } = didOf(j.text, texts), w = j.wish === undefined ? undefined : find(j.wish), step = w?.plan?.find(p => p.text === j.step)
-    if (whole || stands(j.text, texts) || (j.wish !== undefined && !w) || step?.done || step?.gone || lived - j.lived >= HOLDS) { this.#keep(undefined); return }
+    if (whole || (j.piece !== undefined && placed?.(j.piece)) || stands(j.text, texts) || (j.wish !== undefined && !w) || step?.done || step?.gone || lived - j.lived >= HOLDS) { this.#keep(undefined); return }
     if (did.length > (j.did ?? 0) || lived < j.lived) this.#keep({ ...j, did: did.length, lived })
     return this.#f.job
   }
