@@ -17,6 +17,7 @@ import { stepOf } from '../shared/age.ts'
 import { isHis } from '../shared/visible.ts'
 import { ate, filledBy, fromBefore, goods, got, loose, mealSays, noMeals, trapSays, trapsNow, type Look, type Meals } from './belly.ts'
 import { load, saveLater } from './keep.ts'
+import { roofAbove } from './begun.ts'
 import { fourPosts } from './could.ts'
 import { setBack } from './pause.ts'
 import { howFar, outOfSeason, sideOf } from './sights.ts'
@@ -253,9 +254,10 @@ export class Feels {
     if (blew) add('wind', [`The wind came in ${gap} while you slept.`, `Cold air moved over you in your sleep. It came in ${gap}.`, `In your sleep you felt the wind. It found its way in ${gap}.`])
     else if (wind(now, s) * e.wind > BLOWS && degreesAt(now, s) < COLD + 3) add('wind', [`The wind comes in ${gap}.`, `Your fur moves in the wind, in here too. It comes in ${gap}.`])
     if (e.rain > LEAKS && !/\b(rain|snow)\b/i.test(says)) {
-      if (snowfall(now, s) > 0.1) add('rain', ['Snow comes in through the roof.', 'Some of the snow finds its way through the roof, and it lies in here too.'])
-      else if (rainAt(now, s) > 0.2) add('rain', [`The rain comes in through the roof, and the ${under} in here is wet.`, `Drops fall through the roof, and they make small dark spots on the ${under}.`], 'drip on the neck')
-      else if (hours(now - 3 * HOUR, now).some(t => t > since && wetness(t, s) * e.rain > 0.15)) add('rain', [`The ${under} in here is still wet. The rain came through the roof.`, `There are wet spots on the ${under} in here, where the rain came through the roof.`])
+      const roof = roofAbove(s.built, s.x, s.z)
+      if (snowfall(now, s) > 0.1) add('rain', [`Snow comes in through the ${roof}.`, `Some of the snow finds its way through the ${roof}, and it lies in here too.`])
+      else if (rainAt(now, s) > 0.2) add('rain', [`The rain comes in through the ${roof}, and the ${under} in here is wet.`, `Drops fall through the ${roof}, and they make small dark spots on the ${under}.`], 'drip on the neck')
+      else if (hours(now - 3 * HOUR, now).some(t => t > since && wetness(t, s) * e.rain > 0.15)) add('rain', [`The ${under} in here is still wet. The rain came through the ${roof}.`, `There are wet spots on the ${under} in here, where the rain came through the ${roof}.`])
     }
     return out
   }

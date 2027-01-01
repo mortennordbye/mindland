@@ -83,6 +83,8 @@ export const homeAt = (built: Built[], x: number, z: number, d = 0) => { const f
 /** Has it a roof that keeps off some rain? Then it is a home. */
 export const roofed = (h: Home) => (h.kind === 'shelter' ? (partOf(h, 'cover') && done(partOf(h, 'cover')!) > 0.6) : ['left', 'right'].every(s => { const r = partOf(h, 'roof', s as Side); return r && done(r) > 0.6 })) || false
 
+/** How much of the rain comes through this half of a roof. */
+export const leaks = (roof: Built | undefined): number => 1 - (roof ? Math.min(1, 1.25 * quality(roof)) : 0)
 /** How much of the rain and the wind comes to a spot, 0 to 1. It follows from the parts round it, so half a roof is half dry. */
 export function exposure(built: Built[], x: number, z: number): { rain: number; wind: number; floor: boolean; home?: Home } {
   const h = homeAt(built, x, z)
@@ -90,7 +92,7 @@ export function exposure(built: Built[], x: number, z: number): { rain: number; 
   if (h?.kind === 'shelter') { const c = partOf(h, 'cover'), q = c ? Math.min(1, 1.25 * quality(c)) : 0; rain = 1 - q; wind = 1 - 0.7 * q }
   else if (h) {
     const roof = partOf(h, 'roof', local(h, x, z)[0] < 0 ? 'left' : 'right')
-    rain = 1 - (roof ? Math.min(1, 1.25 * quality(roof)) : 0)
+    rain = leaks(roof)
     for (const [side, much] of [['back', 0.29], ['left', 0.24], ['right', 0.24], ['front', 0.13]] as const) { const w = partOf(h, 'wall', side); if (w) wind -= much * Math.min(1, 1.2 * quality(w)) }
     const d = partOf(h, 'door')
     if (d) wind -= 0.1 * done(d)

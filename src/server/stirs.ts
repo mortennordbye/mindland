@@ -15,7 +15,7 @@ import type { Body } from './making.ts'
 import type { Fact, Lends, Part } from './part.ts'
 import { setBack } from './pause.ts'
 import { isFact } from './said.ts'
-import { outcome } from './troubles.ts'
+import { outcome, WORKS } from './troubles.ts'
 
 /** One thing that got to him. v: how much his mood moved at that time, up or down. half: hours until half of it is gone. cause: what happened, as the end of "This morning ...". bare: the cause is a sentence of its own. told: how often it came back to him. woke: it has kept him awake once. */
 export type Stir = { key: string; cause: string; v: number; at: number; half: number; bare?: true; told: number; woke?: true }
@@ -38,8 +38,6 @@ const DOING: Record<Action, string> = { tie: 'tying', stack: 'stacking', lean: '
 const REAL = /\b(only dark earth|in it here|nothing in it moves|meet(s)? only water|round crumbs|wrong place|sticks there|falls? apart|falls? (?:down|to|back|through)|comes? off again|slides? (?:down|off|away)|(?:do|does) not (?:stay|hold on|move)|no edge|stay(s)? closed|The rain (?:falls|makes))\b/
 /** Not his: when the answer begins so. After what the stuff did it can go on with what is missing. And what it says anywhere: that nothing changed, or that it was not clear. */
 const NOT_HIS = /"|You have (?:no|nothing)\b|You do not|You cannot|You know (?:no|where)\b|There (?:is|are) no (?!clay|roots?|grubs?)/i, NOTHING = /\bnot clear\b|nothing comes of it|as before|stays cool/i
-/** What he lays on a work of his: it did not take it, and that is no failure of his paws. */
-const WORKS = /\b(?:beams?|posts?|roof|walls?|floor|door|house|shelter|cover)\b/
 
 type Is = { key: string; ok: boolean; bad: string; well: string; much?: number; looks?: true; how?: string } // how: in which way it was in vain. Only the same way is the same thing once more. looks: he only looked for it, and to ask once more at the same place is no new time
 /** What an act says about something that he wants: it was in vain, or it worked. undefined: it says nothing, or the world did not understand him. */

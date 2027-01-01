@@ -114,3 +114,12 @@ test('slow work: digging and thick wood with bare paws bother him, a good tool e
   const n = Object.keys(p.all).length; works('mat of long grass', {}, {}); assert.equal(Object.keys(p.all).length, n)
   Object.assign(s, { built: [], carry: {}, activity: { kind: 'try', act: 'dig', start: a.now(), until: a.now() + HOUR, then: { earth: { id: 'e1', how: 'dig', x: 0, z: 0, n: 5, did: 0, from: 0, to: 1, edge: 1 } } } }); assert.deepEqual(slowly(s, a.now()), { key: 'slow:dig', ok: false }); setGrow(OFF); assert.equal(slowly(s, a.now()), undefined, 'without tools that help, slow work is only work')
 })
+
+test('what does not stay on a part of his house is no trouble that comes again, and an older one goes when the file loads', t => {
+  const of = (on: string, result: string) => outcome(act('put_down', { what: 'grass', on }, result))
+  assert.equal(of('left half of the roof', 'It slides down from the left half of the roof. 3 bunches of long grass lie on the floor beside you now.'), undefined)
+  assert.equal(of('beams', 'It does not stay on the beams on the posts. 1 rope lies on the floor beside you now.'), undefined)
+  const a = life(t), times = [0, 1, 2].map(d => ({ at: a.now() - d * DAY, ok: false, so: [] }))
+  writeFileSync(join(a.dir, 'troubles.json'), JSON.stringify({ v: 1, all: { 'off:left half of the roof': { times }, 'off:stiff tray': { times } }, told: 0 }))
+  const w = new World(a.dir, a.now, { now: a.now, after: () => () => {}, wait: () => Promise.resolve() }); assert.deepEqual(Object.keys(w.grown.part<Troubles>('better')!.all), ['off:stiff tray']); w.stop()
+})
