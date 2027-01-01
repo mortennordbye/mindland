@@ -85,6 +85,7 @@ import { hangsOn } from '../shared/store.ts'
 import { AT_HOME, HUNG, keeps, LAID_ON_FIRE, LEFT, type Try } from './trying.ts'
 import { deadWords, NONE, ofLand } from './firewood.ts'
 import { calledPlace, distanceTo, exposure, homeAt, homesOf, placesOf, roofed, vesselOf, walkable, type Built } from '../shared/made.ts'
+import { isPegs } from '../shared/pegs.ts'
 import { isOne, list, plainOf, STUFF, stuff, stuffIn } from '../shared/craft.ts'
 import { HEAP } from '../shared/loops.ts'
 import { ends, freshBody, spared } from '../shared/body.ts'
@@ -1072,8 +1073,8 @@ export class World extends EventEmitter {
     const wood = !wet && (act === 'gather' || act === 'pick_up') ? deadWords(name) : undefined
     if (wood === 'dead' || (wood && d >= NEAR_BY)) return this.#toDead(NEAR_BY)
     if (!at || d >= NEAR_BY || d < 0.2) return
-    const land = walkable(s.built), step = this.#inFront(at), to = (wet && !cup) || land.blocked(...step) ? at : step
-    return this.#fewSteps(at, to, at, cup ? `the ${cup.name}` : wet ? 'the water' : `the ${item?.name ?? (basket ? kind : plainOf(what!))}`)
+    const land = walkable(s.built), step = this.#inFront(at), pegs = at === lies ? s.built.find(b => isPegs(b) && b.x === at[0] && b.z === at[1]) : undefined, to = pegs ? this.making.stand(pegs) : (wet && !cup) || land.blocked(...step) ? at : step // what hangs on his pegs he takes from inside
+    return this.#fewSteps(at, to, at, cup ? `the ${cup.name}` : wet ? 'the water' : `the ${item?.name ?? (basket ? kind : plainOf(what!))}`, pegs && WORK_NEAR)
   }
   /** With "sense": he wants more of it than lies in his basket here, and it grows some steps away. */
   toMore(what: string, many?: number): string | undefined { return !this.state.afloat && this.making.tries.wantsMore(what, many, NEAR_BY) ? this.goNear('gather', what, true) : undefined }
@@ -1095,7 +1096,7 @@ export class World extends EventEmitter {
     const s = this.state, away = !s.afloat && !this.grown.by('ride', r => r.on) ? this.making.tries.awayFrom(t) : undefined
     if (!away) return
     const { of, name, near, stays } = away, at: Pt = [of.x, of.z], to = 'what' in of ? this.making.stand(of) : knownPlaces(s).find(o => o.name === 'fire' && o.at[0] === of.x && o.at[1] === of.z)?.stand ?? this.#inFront(at)
-    const walks = near < NEAR_BY && !stays ? this.#fewSteps(at, to, to, /^\p{Lu}/u.test(name) ? name : `the ${name}`) : undefined
+    const home = 'what' in of && isPegs(of), walks = near < (home ? WORK_NEAR : NEAR_BY) && !stays ? this.#fewSteps(at, to, to, /^\p{Lu}/u.test(name) ? name : `the ${name}`, home ? WORK_NEAR : undefined) : undefined // to his own wall he goes as far as to a spot at his home
     return walks ? { walks } : { far: `The ${name} ${isAre(name)} too far away to reach. ${isAre(name) === 'are' ? 'They are' : 'It is'} ${howFar(near)}, ${sideOf(s, of.x, of.z)}.${stays || ` ${this.making.tries.still(t.things.join(' and '))}`}`.trim() }
   }
   /** With "sense": the place of his that he names to lay something on or in stands some steps away. undefined: it is far, it is no place of his, or it is his trap. */

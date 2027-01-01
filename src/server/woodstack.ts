@@ -31,8 +31,8 @@ const IT = new RegExp(`\\b(?:${NAMES}|${HEAPS})\\b`), CALLED = new RegExp(`\\b(?
 const ONLY_IT = new RegExp(`${TO}(?:${HEAPS}|stack)$`), NAMED = new RegExp(`${TO}(?:${NAMES})(?: (?:by|beside|near|next to|close to|at|along|against|behind|outside|under|in|inside|on|with|where|that|there|here)\\b.*)?$`)
 /** "With my wood": only the stuff. */
 const MY_WOOD = /^(?:(?:with|to|on|onto|in|into|by|beside) )?(?:(?:the|my|our|all|other|rest|of|dry|good) )*(?:fire ?)?wood$/
-/** "Over my wood", "a roof for the firewood", "on top of the pile of sticks". "A roof of sticks" says what it is made of, and HELD_BY what holds it up. */
-const OVER_IT = new RegExp(`\\b(?:over|above|on|onto|on top of|for|across|covers?(?! of\\b)|protects?|(?:rain|snow|wet) (?:stays? )?(?:off|from)) ${OF_IT}(?:(?:stack|pile|heap|row|store) of ${OF_IT})?${WOODS}\\b`), LID = /\b(?:cover\w*|roof|lid|rain|snow)\b/, HELD_BY = /\b(?:on|onto) (?:sticks|logs|poles|branches)\b/g
+/** "Over my wood", "a roof for the firewood", "on top of the pile of sticks". "A roof of sticks" says what it is made of, and HELD_BY what holds it up. A roof on his sticks or across his poles is for what stands there. */
+const OVER_IT = new RegExp(`\\b(?:over|above|on|onto|on top of|for|across|covers?(?! of\\b)|protects?|(?:rain|snow|wet) (?:stays? )?(?:off|from)) ${OF_IT}(?:(?:stack|pile|heap|row|store) of ${OF_IT})?${WOODS}\\b`), LID = /\b(?:cover\w*|roof|lid|rain|snow)\b/, HELD_BY = /\b(?:on|onto) (?:sticks|logs|poles|branches)\b|(?<!\b(?:stack|pile|heap|row|store)) of (?:sticks|logs|poles|branches)\b/g, ON_ITS_POLES = /\b(?:cover|roof|lid) (?:(?:on|onto|across) (?:(?:the|my|all|these|those) )*(?:sticks|poles)|(?:over|above|on top of) (?:(?:the|all|these|those) )*(?:sticks|poles|logs|branches)(?! (?:beside|by|near|next to|behind|outside)))\b/
 /** He says that the wood is to be kept. "Waiting for me to light it" has other words in it that stand on no list, see FOR_KEEPS. */
 const KEPT = /\b(?:kept|keep\w*|stor(?:e|ed|ing)|stock|supply|saved?|saving|waiting|winter|later|lay by|laid by|(?:stays?|be) dry|more than one (?:fire|night|day|evening)|many (?:fires|nights|days|evenings)|next (?:fires|nights|days|evenings))\b/, KEEPS_OTHER = /\bkeep\w* (?:(?:the|any|my|a|me|all) )*(?:fire|rain|snow|wet|cold|night|me|going)\b/
 // Only these words may stand there. Each other one names a thing, a work or a place, or nobody knows what it is, and then it is no stack: one that he did not mean takes the sticks that he needs.
@@ -58,7 +58,7 @@ export function wants(t: Try): 'cover' | 'stack' | undefined {
   const word = plain(t.action), at = (o: string | undefined) => plain(o ?? '').replace(AT_HOUSE, ' ').replace(/ +/g, ' ').trim(), on = at(t.on), where = at(t.where), idea = at(t.idea), things = plain(t.things.join(' ')), all = `${word} ${on} ${idea}`
   if (!only(`${on} ${where}`, SPOT) || !only(things, FOR_COVER)) return
   if (t.things.some(o => covers(stuffIn(o) ?? '')) && COVERS.test(word) && LID.test(`${word} ${idea}`) && only(idea, FOR_COVER) && !/\b(?:the|my|our) (?:\w+ )?roof\b(?! (?:over|above|of|for|on) )|\b(?:cover|roof) (?:on|of|over) the (?:sticks|poles)$/.test(all.replace(/\bcover over\b/g, 'over'))) {
-    if (OVER_IT.test(`${word} ${on && `on ${on.replace(/^(?:on|onto|over) /, '')}`} . ${idea.replace(HELD_BY, ' ')}`)) return 'cover'
+    if (!ON_ITS_POLES.test(plain(`${t.action} ${t.on ?? ''} ${t.idea ?? ''}`)) && OVER_IT.test(`${word} ${on && `on ${on.replace(/^(?:on|onto|over) /, '')}`} . ${idea.replace(HELD_BY, ' ')}`)) return 'cover'
   }
   if (!STACKS.test(word) || !only(idea, FOR_KEEPS) || !(/^(?:stack|pile|heap)/.test(word) || /\b(?:stack\w*|piled?|heap|store|shed|rack|woodpile|woodstack)\b/.test(idea))) return
   if (/\b(?:reeds?|ferns?|grass)\b/.test(idea) && !LID.test(idea)) return // "keeping the ferns dry"

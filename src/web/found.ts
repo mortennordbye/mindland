@@ -12,6 +12,7 @@ import { design, done, HIGH, homeAt, homesOf, HU, HV, level, local, outOf, stand
 import { amountAt, sourceOf, sourcesNear } from '../shared/nature.ts'
 import { otherAt } from '../shared/other.ts'
 import { does, partsIn } from '../shared/own.ts'
+import { isPegs, onPegs, PEG, pegAt, pegsOf } from '../shared/pegs.ts'
 import { coverIn, isStack, STACK } from '../shared/stack.ts'
 import { beingAt, BODY } from '../shared/pets.ts'
 import { poseAt, type State, type View } from '../shared/state.ts'
@@ -38,6 +39,7 @@ function sizeOf(b: Built): [w: number, d: number, high: number] {
   if (b.what === 'latrine') return [w, d, b.mix.screen ? 1.3 : 0.3]
   if (b.what !== 'own') return [w, d, Math.max(highOf(b), TALL[b.what] ?? 0)]
   if (isStack(b)) return [STACK.w + 0.2, STACK.d + 0.2, coverIn(b.mix.body?.parts ?? {}) ? 0.85 : 0.7] // its cover reaches out over the wood
+  if (isPegs(b)) return [PEG.apart * pegsOf(b), 0.34, 0.2]
   const o = does(b)
   if (b.haul) return [w * 1.5, d * 2, 0.6]
   if (o.over) return [0.9, 0.9, 1.3]
@@ -84,6 +86,20 @@ function things({ s, now }: Scene): Found[] {
     ...s.heaps.filter(h => !h.in && Object.values(h.has).some(g => g.n > 0)).map(h => ({ of: `heaps:${h.id}`, x: h.x, y: standing(s.built, h.x, h.z) + 0.12, z: h.z, r: 0.28 })),
     ...s.fires.map(f => ({ of: `fires:${f.id}`, x: f.x, y: standing(s.built, f.x, f.z) + (f.until > now ? 0.2 : 0.06), z: f.z, r: f.until > now ? 0.34 : 0.3 })),
   ]
+}
+/** How far down it hangs from its peg, and where it is thick: metres under the peg, and how wide. */
+const DOWN: Record<string, [down: number, r: number][]> = { 'stone axe': [[0.14, 0.08], [0.32, 0.12]], spear: [0.1, 0.22, 0.34, 0.46, 0.58, 0.7].map(d => [d, 0.08]), 'digging stick': [0.1, 0.22, 0.34, 0.46, 0.58].map(d => [d, 0.08]), rope: [[0.11, 0.12]], vine: [[0.11, 0.12]], basket: [[0.1, 0.09], [0.25, 0.15]] }
+/** Each thing on his pegs by itself: its heap, what it is and which one of them. */
+function hanging({ s }: Scene): Shaped[] {
+  return s.heaps.flatMap(h => {
+    const b = h.in && s.built.find(b => b.id === h.in)
+    if (!b || !isPegs(b)) return []
+    const n = pegsOf(b), low = standing(s.built, b.x, b.z)
+    return onPegs(b, h.has).map(({ what, i, at, to }) => {
+      const a = pegAt(n, at), c = pegAt(n, to), [x, z] = outOf(b, (a.u + c.u) / 2, -0.04), y = low + (a.y + c.y) / 2, balls = (DOWN[what] ?? [[0.12, 0.13], [0.3, 0.13]]).map(([d, r]): Ball => [x, y - d, z, r]), deep = Math.max(...balls.map(o => y - o[1] + o[3]))
+      return { o: { of: `hung:${h.id}:${what}:${i}`, x, y: y - deep / 2, z, r: Math.max(0.16, deep / 2) }, balls }
+    })
+  })
 }
 const key = (x: number, z: number) => `${x},${z}`
 /** What grows and lies in the land round a point, except the trees. */
@@ -138,10 +154,11 @@ export function found(w: Scene, look: Look): Found | undefined {
   for (const { h, p } of [...homes.flatMap(h => h.parts.map(p => ({ h, p }))), ...hangs]) if (!p.held && done(p) > 0.1 && !(h === open && p.what === 'door')) for (const o of thin(h, p)) { const t = boxAt(look, o.at, o.y, o.from, o.to, p.what === 'line' ? 0.04 : 0); if (t) take(t, 0.15, part(p, t)) }
   for (const b of s.built) if (!b.held && !b.site && done(b) > 0 && b.what !== 'line') {
     const d = Math.hypot(b.x - from[0], b.z - from[2]); if (d > FAR) continue
-    const [wide, deep, high] = sizeOf(b), y = standing(s.built, b.x, b.z), t = boxAt(look, b, y, [-wide / 2, -0.1, -deep / 2], [wide / 2, high, deep / 2], 0.02 + 0.006 * d)
-    if (t) take(t, Math.hypot(wide, deep) / 2.2, { of: `built:${b.id}`, x: b.x, y: y + high / 2, z: b.z, r: Math.max(wide, deep, high) / 2 })
+    const [wide, deep, high] = sizeOf(b), y = standing(s.built, b.x, b.z), up = isPegs(b) ? PEG.high - high / 2 : 0, t = boxAt(look, b, y + up, [-wide / 2, up ? 0 : -0.1, -deep / 2], [wide / 2, high, deep / 2], 0.02 + 0.006 * d)
+    if (t) take(t, Math.hypot(wide, deep) / 2.2, { of: `built:${b.id}`, x: b.x, y: y + up + high / 2, z: b.z, r: Math.max(wide, deep, high) / 2 })
   }
   for (const o of things(w)) near(o)
+  for (const { o, balls } of hanging(w)) for (const b of balls) near(o, b)
   for (const { o, balls } of animals(w)) for (const b of balls) near(o, b)
   for (const b of him.balls) { const { t, d } = miss(look, ...b); if (t > 0.2 && d < 1) take(t - b[3], 0.15 + 0.2 * d * d, him.o) } // from his fur, and not from his bones
   const reach = Math.min(end, 60), [mx, , mz] = point(reach / 2)
@@ -167,7 +184,8 @@ export function stillAt(w: Scene, at: Found): Found | undefined {
   const [kind, id] = [at.of.split(':')[0]!, at.of.slice(at.of.indexOf(':') + 1)], [x = 0, z = 0] = id.split(',').map(Number), same = (o: { x: number; z: number }) => o.x === x && o.z === z
   switch (kind) {
     case 'him': return himIn(w).o
-    case 'built': { const b = w.s.built.find(b => b.id === id); if (!b || b.held) return; if (b.site || b.what === 'line') return at; const [wide, deep, high] = sizeOf(b); return { of: at.of, x: b.x, y: standing(w.s.built, b.x, b.z) + high / 2, z: b.z, r: Math.max(wide, deep, high) / 2 } }
+    case 'built': { const b = w.s.built.find(b => b.id === id); if (!b || b.held) return; if (b.site || b.what === 'line') return at; const [wide, deep, high] = sizeOf(b); return { of: at.of, x: b.x, y: standing(w.s.built, b.x, b.z) + (isPegs(b) ? PEG.high : high / 2), z: b.z, r: Math.max(wide, deep, high) / 2 } }
+    case 'hung': return hanging(w).find(({ o }) => o.of === at.of)?.o
     case 'items': case 'heaps': case 'fires': return things(w).find(o => o.of === at.of)
     case 'plant': { const o = sourceOf(id); return o && (o.what === 'berries' || amountAt(o, w.s.taken, w.now, w.s) > 0) ? at : undefined }
     case 'tree': return treesNear(x, z, 0.5).some(same) ? at : undefined
@@ -177,4 +195,4 @@ export function stillAt(w: Scene, at: Found): Found | undefined {
   }
 }
 /** Does it move by itself? All else is looked up only now and then. */
-export const moves = (of: string) => !/^(built|items|heaps|fires|plant|tree|rock|bush):/.test(of)
+export const moves = (of: string) => !/^(built|hung|items|heaps|fires|plant|tree|rock|bush):/.test(of)

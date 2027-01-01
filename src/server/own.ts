@@ -4,6 +4,7 @@ import { HOUR } from '../shared/clock.ts'
 import { ACTIONS, actOf, fuelOf, list, plainOf, stuff, stuffIn, type Action, type Have } from '../shared/craft.ts'
 import { vesselOf, distanceTo, fits, placeFor, ROOM, treeNear, type Built } from '../shared/made.ts'
 import { does, doesOf, gripWords, holds, isOwn, joins, kilosOf, lifts, lookWords, madeWords, partsIn, plainName, theOwn, useOf, wished, type Used } from '../shared/own.ts'
+import { isPegs, pegsOf } from '../shared/pegs.ts'
 import { isLight, rainAt, sunAt, wind } from '../shared/seasons.ts'
 import type { State, Then } from '../shared/state.ts'
 import { spilled } from '../shared/store.ts'
@@ -40,7 +41,7 @@ export class Owns {
     return all.filter(b => n.includes(plain(b.name))).sort((a, b) => b.name.length - a.name.length || far(a) - far(b))[0] ?? (short && !stuffIn(short) ? all.filter(b => plain(b.name).endsWith(` ${short}`)).sort((a, b) => far(a) - far(b))[0] : undefined) // "the boat" is his small reed boat
   }
   /** Why he cannot carry it. */
-  stays(b: Built): string { return !isOwn(b) ? '' : b.how === 'dig' || b.how === 'plant' ? `${theOwn(b.name, true)} stands firm in the earth. You cannot carry it.` : does(b).kg > TOO_HEAVY ? `${theOwn(b.name, true)} is too heavy. One side goes up, and you let go.` : '' }
+  stays(b: Built): string { return !isOwn(b) ? '' : isPegs(b) ? `You pull at the ${b.name}, and the wall holds ${pegsOf(b) > 1 ? 'them' : 'it'}.` : b.how === 'dig' || b.how === 'plant' ? `${theOwn(b.name, true)} stands firm in the earth. You cannot carry it.` : does(b).kg > TOO_HEAVY ? `${theOwn(b.name, true)} is too heavy. One side goes up, and you let go.` : '' }
   look(text: string): { text: string; at: Pt } | undefined { const s = this.#s, b = this.find(text); return b && { at: b.held ? [s.x, s.z] : [b.x, b.z], text: lookWords(b) } }
 
   // ---- making

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import * as THREE from 'three'
 import type { Built, Goods } from '../src/shared/made.ts'
-import { hung, rack, stack, stacked } from '../src/web/keeps.ts'
+import { hung, onThePegs, pegs, rack, stack, stacked } from '../src/web/keeps.ts'
 import { coverIn, openIn, overIt } from '../src/shared/stack.ts'
 import { Parts, type Fine } from '../src/web/parts.ts'
 
@@ -23,6 +23,17 @@ test('a full wood stack is no more work to draw than a full drying rack, near an
       if (process.env.SHOW) console.log(fine, Object.keys(parts).join(), Object.keys(has).join(), is.n, 'of', most.n)
       assert(is.n <= most.n, `${is.n} of ${most.n} triangles at fineness ${fine}`)
       for (const k of is.kinds) assert(['wood', 'plain', 'stone'].includes(k), k)
+    }
+  }
+})
+test('full pegs are less work to draw than a full drying rack, near and far, and they need no other material', () => {
+  const r: Built = { ...thing({}, { what: 'drying rack', name: 'drying rack' }), mix: { legs: { of: 'stick', n: 6, has: 3, need: 3, fit: 1, parts: { stick: 6 } }, lace: { of: 'grass', n: 2, has: 2, need: 2, fit: 1, parts: { grass: 2 } } } }, food: Goods = { 'dried herbs': batch(14), 'dried fish': batch(6), fish: batch(6) }
+  for (const fine of [0, 1, 2] as const) {
+    const most = size(fine, r, food, o => rack(o, r), o => hung(o, food, r, false))
+    for (const has of [{ 'stone axe': batch(1), spear: batch(1), rope: batch(1), basket: batch(1), 'digging stick': batch(1) }, { basket: batch(5) }, { 'woven cloak': batch(3), 'woven blanket': batch(1) }, { 'dried herbs': batch(5) }] as Goods[]) {
+      const b = thing({ stick: 5 }, { name: 'pegs', pegs: { home: 's1', side: 'back' } }), is = size(fine, b, has, o => pegs(o, b), o => onThePegs(o, has, b))
+      if (process.env.SHOW) console.log(fine, Object.keys(has).join(), is.n, 'of', most.n)
+      assert(is.n <= most.n, `${is.n} of ${most.n} triangles at fineness ${fine}`); for (const k of is.kinds) assert(['wood', 'plain', 'stone'].includes(k), k)
     }
   }
 })

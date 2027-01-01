@@ -7,6 +7,7 @@ import { carries, hangsUnder, whyNot } from '../shared/hung.ts'
 import { DEEP } from '../shared/gets.ts'
 import { isLight, rainAt } from '../shared/seasons.ts'
 import type { State, Then } from '../shared/state.ts'
+import { inWall, isPegs, pegsFor, pegsLeft, pegsOf, pegsUsed, stillHolds, wallOf } from '../shared/pegs.ts'
 import { dampOf, driesUp, isLid, hangs, hangsOn, inOn, inside, isDried, isUnder, joined, placeAt, roofOver, roomIn, VESSELS } from '../shared/store.ts'
 import { wished } from '../shared/own.ts'
 import { BEAM, called, roofAbove } from './begun.ts'
@@ -49,6 +50,7 @@ const CARRIES = /\b(carr(y|ies|ied|ying)|bring\w*|tak(e|es|ing)|walk\w*)\b/
 const elsewhere = (on: string) => { const head = on.replace(/^\s*(on|onto|in|inside|under|at|to)\s+/, '').replace(HEAD, ''); return AWAY.test(head) || HOLDS.test(head) }
 const NO_WISH: readonly string[] = ['line', 'rope', 'drying rack', 'some roof', 'some shelter'], UP: ReadonlySet<Action> = new Set([...HANGS, 'weave']), TOO = new Set(['basket', 'rope', 'stone axe', 'digging stick', 'spear'])
 const dries = (k: string) => driesUp(k) || isDried(k), manyOf = (k: string) => /[^s]s$/.test(k.replace(/ of .*/, ''))
+const PULLS = 0.008 // of wear, for each kilo that he hangs on a peg
 const COOL = ' The air in it is cool, and it smells of earth.'
 const big = (t: string) => t[0]!.toUpperCase() + t.slice(1), kilos = (g: Goods) => Object.entries(g).reduce((n, [k, b]) => n + stuff(k).kg * b.n, 0)
 const many = (h: Have) => { const all = Object.values(h); return all.length > 1 || all[0]! > 1 }
@@ -64,6 +66,8 @@ export class Stores {
   get #s() { return this.#p.body.state }
   get #now() { return this.#p.body.now() }
   #heapOf(b: Built) { return this.#s.heaps.find(h => h.in === b.id) }
+  /** How many more of this go there. On pegs each thing has its own, and the kilos count only there. */
+  #fits(b: Built, k: string) { return isPegs(b) ? Math.max(0, Math.floor((pegsLeft(b) - pegsUsed(this.#heapOf(b)?.has ?? {})) / pegsFor(k))) : Math.floor(this.#free(b) / stuff(k).kg + 1e-6) }
   #free(b: Built) { return (isUnder(b) ? hangsUnder(b, this.#s.built) : roomIn(b)) - kilos(this.#heapOf(b)?.has ?? {}) }
 
   /** Hanging things on the rack or the line, or a new line under his roof. undefined: he means something else. */
@@ -85,7 +89,7 @@ export class Stores {
     const said = ONE_MORE.test(idea) ? undefined : this.#hanging([t.on, t.where].filter(o => o && !SIDE.test(o)).join(' ')) ?? t.things.map(o => (parse(o) ? undefined : this.#hanging(o))).find(b => b), line = said ? undefined : this.#line(act, have, `${place} ${idea}`.toLowerCase(), idea)
     if (line) return line
     const named = said ?? (/\b(rack|line)\b/i.test(idea) && !ONE_MORE.test(idea) && !namesIn(idea).some(o => o.first && o.what !== 'drying rack' && o.what !== 'line' && o.what !== 'shelf') ? this.#hanging(idea.replace(NEAR_IT, ' ')) : undefined)
-    const b = named ?? (airy ? this.#s.built.filter(b => !b.held && hangsOn(b) && roomIn(b) && this.#free(b) >= 0.05 && distanceTo(b, this.#s.x, this.#s.z) < BESIDE).sort((a, b) => distanceTo(a, this.#s.x, this.#s.z) - distanceTo(b, this.#s.x, this.#s.z))[0] : undefined)
+    const b = named ?? (airy ? this.#s.built.filter(b => !b.held && hangsOn(b) && !isPegs(b) && roomIn(b) && this.#free(b) >= 0.05 && distanceTo(b, this.#s.x, this.#s.z) < BESIDE).sort((a, b) => distanceTo(a, this.#s.x, this.#s.z) - distanceTo(b, this.#s.x, this.#s.z))[0] : undefined)
     if (!b) return
     if (act !== 'hang' && act !== 'dry' && /\b(bigg|larg|wid|high|tall)er\b|\bextend/i.test(idea) && Object.keys(have).some(k => stuff(k).long && (stuff(k).stiff ?? 0) > 0.5)) return b.wear > 0.1 ? undefined : this.#p.fail(act, `The ${called(b)} is whole, and no more sticks go into it. It stays as large as it is.`) // he makes the rack itself larger, and hangs nothing up
     // The rack that is only in his idea says where he works ("wood for a fire beside the rack"), when nothing that he took can hang there.
@@ -189,7 +193,7 @@ export class Stores {
     for (const [k, all] of Object.entries(have)) {
       const want = Math.min(all, this.#loose(k, this.#heapOf(b)?.id)) // what hangs there already is not hung up again
       if (not.includes(k) || want < 1) continue
-      const n = Math.min(want, Math.floor(this.#free(b) / stuff(k).kg + 1e-6))
+      const n = Math.min(want, this.#fits(b, k))
       if (n < want) full = true
       if (n < 1) continue
       for (const batch of this.#take(k, n, this.#heapOf(b)?.id)) { const h = this.#heapOf(b); s.heaps = h ? s.heaps.map(o => (o === h ? { ...o, has: joined(o.has, k, batch) } : o)) : [...s.heaps, { id: `h${++s.made}`, x: b.x, z: b.z, in: b.id, has: { [k]: batch } }]; hung[k] = (hung[k] ?? 0) + batch.n }
@@ -199,10 +203,13 @@ export class Stores {
     if (!Object.keys(hung).length) return no || stays || `It hangs ${inOn(b, name)} already.`
     const fell = this.#left + this.#p.spill(b.id) // without the basket his paws hold less
     const pieces = Object.values(hung).reduce((a, n) => a + n, 0), what = list(Object.keys(hung).map(plainOf)), p = placeAt(s.built, { x: b.x, z: b.z, in: b.id }), wet = rainAt(this.#now, s) * p.rain > 0.05
+    if (isPegs(b)) s.built = s.built.map(o => (o.id === b.id ? { ...o, wear: Math.min(0.95, o.wear + PULLS * (1.3 - o.craft) * Object.entries(hung).reduce((n, [k, m]) => n + stuff(k).kg * m, 0)) } : o)) // each time that he hangs something up they sit a little looser
     this.#p.body.face([b.x, b.z])
     this.#p.do('hang', 0.05 + Math.min(0.4, 0.02 * pieces), { event: `Hung ${what} ${inOn(b, name)}` })
     return [`${big(words(hung))} ${many(hung) ? 'hang' : 'hangs'} ${inOn(b, name)} now.`, wet && `The rain falls on ${many(hung) ? 'them' : 'it'}.`, !wet && Object.keys(hung).some(driesUp) && (isLight(this.#now, s) ? `The wind goes round ${many(hung) ? 'them' : 'it'}.` : 'The night air is cool and damp.'), no, stays].filter(Boolean).join(' ') + fell
   }
+  /** On this thing of his, on which things hang. */
+  onto(b: Built, have: Have): string { return this.#hang(b, have) }
   /** With "sense": he hangs it on the beams, whatever he wants with it there. undefined: it does not hang, or no roof is over them. */
   fromBeams(have: Have): string | undefined { const h = this.#roofNear(), b = h && carries(h); return b?.what === 'beams' && hangsUnder(b, this.#s.built) && Object.keys(have).every(hangs) ? this.#hang(b, have) : undefined }
   /** The same under his roof, in words. */
@@ -351,10 +358,10 @@ export class Stores {
     if (b.site) { const h = homesOf(this.#s.built).find(h => h.id === b.site), c = h && carries(h), up = c && [c.what, 'cover', 'roof', 'floor'].includes(b.what) ? this.#heapOf(c) : undefined; return up ? ` ${big(inOn(c!, '', this.#s.built))} ${many(Object.fromEntries(Object.entries(up.has).map(([k, o]) => [k, o.n]))) ? 'hang' : 'hangs'} ${this.#goods(c!, up)}.` : '' }
     if (b.held || !roomIn(b)) return ''
     const h = this.#heapOf(b), on = inOn(b, '').startsWith('on') ? 'on' : 'in', verb = hangsOn(b) ? 'hang' : 'lie', p = placeAt(this.#s.built, { x: b.x, z: b.z, in: b.id })
-    const finds = this.#finds(b), rain = rainAt(this.#now, this.#s) * p.rain > 0.05 ? (b.store && p.rain < 0.5 ? ' It rains, and the water runs off the cover.' : ' The rain falls on it.') : ''
-    if (!h) return finds.length ? ` ${big(on)} it ${finds.length > 1 ? 'lie' : 'lies'} ${list(finds)}.${rain}` : ` Nothing ${verb}s ${on} it.${p.cool > 0.5 ? COOL : ''}`
+    const it = isPegs(b) && pegsOf(b) > 1 ? 'them' : 'it', finds = this.#finds(b), rain = rainAt(this.#now, this.#s) * p.rain > 0.05 ? (b.store && p.rain < 0.5 ? ' It rains, and the water runs off the cover.' : ' The rain falls on it.') : ''
+    if (!h) return finds.length ? ` ${big(on)} it ${finds.length > 1 ? 'lie' : 'lies'} ${list(finds)}.${rain}` : ` Nothing ${verb}s ${on} ${it}.${p.cool > 0.5 ? COOL : ''}`
     const have = Object.fromEntries(Object.entries(h.has).map(([k, o]) => [k, o.n])), dry = hangsOn(b) && Object.keys(have).some(k => k.startsWith('dried ')) && !Object.keys(have).some(driesUp) && !Object.values(h.has).some(o => o.wet > 0.3)
-    return ` ${big(on)} it ${many(have) || finds.length ? verb : `${verb}s`} ${this.#goods(b, h, finds)}.${dry ? ` The food there is hard and dry.` : ''}${rain}${p.cool > 0.5 ? COOL : ''}`
+    return ` ${big(on)} ${it} ${many(have) || finds.length ? verb : `${verb}s`} ${this.#goods(b, h, finds)}.${dry ? ` The food there is hard and dry.` : ''}${rain}${p.cool > 0.5 ? COOL : ''}`
   }
 
   // ---- while time goes by
@@ -364,9 +371,29 @@ export class Stores {
     const s = this.#s
     for (const b of s.built) if (hangsOn(b)) {
       const h = this.#heapOf(b), near = Math.hypot(b.x - s.x, b.z - s.z) < SEES
+      if (isPegs(b)) { this.#breaks(b, h, near); continue }
       if (b.what === 'line' && !roofOver(s.built, b)) { this.#falls(b, h, near); continue }
       if (h && near && s.activity.kind !== 'sleep') for (const k of Object.keys(h.has)) if (k.startsWith('dried ')) { const raw = k.slice(6); if (!s.ways.some(w => w.key === 'dried' && w.of.includes(raw))) this.#p.learn('hang', raw) }
     }
+  }
+  /** A peg broke, or the wall is gone: what hung there lies on the floor below it. */
+  #breaks(b: Built, h: Heap | undefined, near: boolean) {
+    const s = this.#s, a = s.activity, wall = inWall(b), news = (says: string) => { if (near && a.kind !== 'sleep') s.news = [...s.news, says].slice(-6); this.#p.body.changed() }
+    if (a.kind === 'try' && a.then.own?.id === b.id) return
+    if (!stillHolds(wallOf(b, homesOf(s.built)))) {
+      const n = pegsLeft(b), has = n ? joined(h?.has ?? {}, 'stick', { n, old: 0, wet: 0 }) : h?.has ?? {}
+      this.#p.body.grown?.ties?.ended(b.id)
+      s.built = s.built.filter(o => o.id !== b.id)
+      s.heaps = [...s.heaps.filter(o => o !== h), ...(Object.keys(has).length ? [{ id: h?.id ?? `h${++s.made}`, x: b.x, z: b.z, has }] : [])]
+      return news(`The pegs ${wall} have no hold any more, and they fell out.${h ? ' What hung on them lies on the floor.' : ''}`)
+    }
+    if (!h) return
+    let over = pegsUsed(h.has) - pegsLeft(b), has = h.has, fell: Goods = {}
+    for (const k of Object.keys(h.has).reverse()) while (over > 0 && has[k]) { const o = has[k], { [k]: _, ...rest } = has; fell = joined(fell, k, { ...o, n: 1 }); has = o.n > 1 ? { ...has, [k]: { ...o, n: o.n - 1 } } : rest; over -= pegsFor(k) }
+    if (!Object.keys(fell).length) return
+    s.heaps = [...s.heaps.flatMap(o => (o !== h ? [o] : Object.keys(has).length ? [{ ...h, has }] : [])), { id: `h${++s.made}`, x: b.x, z: b.z, has: fell }]
+    const what = list(Object.entries(fell).map(([k, o]) => (o.n > 1 ? plainOf(k) : stuff(k).one)))
+    news(`A peg broke ${wall}, and the ${what} fell down. ${Object.keys(fell).length > 1 || Object.values(fell)[0]!.n > 1 ? 'They lie' : 'It lies'} on the floor there now.`)
   }
   #falls(b: Built, h: Heap | undefined, near: boolean) {
     const s = this.#s, of = Object.entries(b.mix.line?.parts ?? {}).map(([k, n]): [string, Batch] => [k, { n, old: 0, wet: 0 }]), has = of.reduce((g, [k, o]) => joined(g, k, o), h?.has ?? {})
