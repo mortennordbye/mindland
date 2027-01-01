@@ -11,17 +11,18 @@ import type { State } from '../shared/state.ts'
 import { AT_HOME, hisHeaps } from '../shared/store.ts'
 import { loadPart, saveLater } from './keep.ts'
 import type { Body } from './making.ts'
-import { sayWhere, spotOf, whereAt, type Where } from './place.ts'
+import { sayWhere, spotsOf, whereAt, type Spot, type Where } from './place.ts'
 import { onlyKeeps } from './reasons.ts'
 
 type Wall = 'left' | 'right' | 'back' | 'front'
 /** What his words say. floor: he names the floor itself. heap: a heap of his, of this stuff or of what he holds. half: under which half of the roof. fire: the one by the fire. */
-export type Said = { at: 'in' | 'out' | 'door' | 'heap'; home?: 'house' | 'shelter'; wall?: Wall; half?: 'left' | 'right'; heap?: string; floor?: true; under?: true; fire?: true }
+export type Said = { at: 'in' | 'out' | 'door' | 'heap' | 'kept'; home?: 'house' | 'shelter'; wall?: Wall; half?: 'left' | 'right'; heap?: string; floor?: true; under?: true; fire?: true }
 
 const FIRST = /^(?:(?:right|down|back|out|on|onto|in|into|at|to|over|the|my|our|your|this|that|a|some|old|own|same|dry|warm|free|bare|flat|clean|good|big|small|little|loose) )+/
 /** Behind these words stands where the thing is that he names first. */
 const MORE = / (?:of|under|underneath|below|beneath|by|beside|near|next to|close to|in|inside|at|on|with|where|outside|behind|from|against|along|so|that|for) /
 const SPOT = /\b(?:floor|ground|spot|place|corner|space|side|earth|boards)\b/, HEAP = /\b(?:heap|pile)\b/, HOUSE = /\b(?:house|home|hut|cabin)\b/, ROOF = /\b(?:roof|beams?|cover)\b/, UNDER = /\b(?:under|underneath|below|beneath)\b/
+const KEPT = /\bwhere (?:i|you) (?:always )?(?:keep|kept)\b|^(?:(?:in|to|at|on) )?(?:its|their) (?:own |usual )?(?:place|spot)$/ // "where I keep it": the place of its kind
 const BY_WALL = /\b(?:by|beside|near|next to|close to|at|along|against|behind|outside) (?:the |my )?(?:left|right|back|front) wall\b/
 /** The spot at home that he means. undefined: he means something else, and it is as before. Words that are only the name of a part, such as "the right wall of the house", are work on it. */
 export function homeSpot(on: string): Said | undefined {
@@ -29,6 +30,7 @@ export function homeSpot(on: string): Said | undefined {
   const home = /\b(?:shelter|lean to)\b/.test(t) ? 'shelter' as const : /\b(?:house|hut|cabin)\b/.test(t) ? 'house' as const : undefined, wall = /\b(left|right|back|front) wall\b/.exec(t)?.[1] as Wall | undefined ?? (/\b(back|left|right) (?:\w+ )?corner\b/.exec(t)?.[1] as Wall | undefined), half = /\b(left|right) (?:half|side) of (?:the |my )?roof\b/.exec(t)?.[1] as 'left' | undefined
   const fire = /\b(?:fire|fireplace|hearth)\b/.test(rest), more = { ...(home && { home }), ...(half && { half }), ...(fire && { fire }) }, under = UNDER.test(t) && ROOF.test(t)
   if (HEAP.test(head)) { const of = stuffIn(/^ of (.+)/.exec(rest)?.[1]?.split(MORE)[0] ?? '') ?? stuffIn(head); return { at: 'heap', ...more, ...(of && { heap: of }), ...(under && { under }) } }
+  if (KEPT.test(t)) return { at: 'kept', ...more }
   const spot = SPOT.test(head), by = BY_WALL.test(t) || /^(?:right |down |close |outside |inside )*(?:by|beside|near|next to|close to|at|along|against|behind|outside|in front of)\b/.test(t) || (spot && /^ (?:by|beside|near|next to|close to|at|along|against|outside|behind|in front of)\b/.test(rest)), out = /\b(?:outside|behind)\b/.test(t)
   if (by && /\bdoor\b/.test(t) && !wall) return { at: 'door', ...more }
   if (wall && (by || (spot && /^ (?:under|of|in|inside)\b/.test(rest))) && !under) return { at: out ? 'out' : 'in', wall, ...more }
@@ -71,6 +73,8 @@ const steps = (from: number, to: number, by: number) => Array.from({ length: Mat
 const IN = 0.4, OUT = 0.5, HEAPS = 0.45, AROUND = 9 // metres: from the middle of a wall to what lies along it, between two heaps, and how far from his house a heap still belongs to it
 /** The spots along a wall, in the directions of the house. */
 const along = (w: Wall, out: boolean, off = 0): Pt[] => (w === 'left' || w === 'right' ? steps(out ? -1.4 : -1.2, out ? 1.4 : 0.6, 0.45).map(v => [(w === 'left' ? -1 : 1) * (out ? HU + OUT + off : HU - IN - off), v]) : w === 'back' ? steps(-1, 1, 0.4).map(u => [u, out ? -HV - OUT - off : -HV + IN + off]) : steps(0.6, out ? 1.5 : 1.15, 0.45).map(u => [u, out ? HV + OUT + off : HV - IN - off]))
+/** What his words mean in the names of place.ts, which his picture has too. */
+const spotIn = (said: Said): Spot | undefined => (said.at === 'door' ? 'beside the door' : !said.wall ? undefined : said.at === 'in' ? `inside by the ${said.wall} wall` : said.wall === 'back' ? 'behind the house' : said.wall === 'front' ? 'in front of the house' : `outside by the ${said.wall} wall`)
 const WALLS: readonly Wall[] = ['right', 'left', 'back']
 
 export class Spots {
@@ -100,11 +104,12 @@ export class Spots {
     const h = said.fire && said.at === 'in' && !said.wall ? [...may].sort((a, b) => toFire(a) - toFire(b))[0] : may.find(h => h === here) ?? [...may].sort((a, b) => Number(b.kind === 'house') - Number(a.kind === 'house') || this.#near(a) - this.#near(b))[0]
     if (!h) return
     if (h.kind === 'shelter') return this.#inShelter(h, k, joins)
-    if (said.at === 'door') return this.#first(h, k, [[0.65, HV + 0.5], [1, HV + 0.5], [-1.6, HV + 0.5], [1.1, HV + 0.9]], joins)
-    if (said.wall || said.at === 'out') {
-      const to = this.#first(h, k, [0, 0.45, 0.9].flatMap(off => (said.wall ? [said.wall] : WALLS).flatMap(w => along(w, said.at === 'out', off))), joins)
-      if (to && said.wall && spotOf(s, h, { x: to.at[0], z: to.at[1] })?.endsWith(`by the ${said.wall} wall`)) this.#chose(h, k, to)
-      return to
+    if (said.at === 'kept') return this.#keeping(h, k, joins, undefined)
+    const spot = spotIn(said)
+    if (spot || said.at === 'out') {
+      const there = spot && this.#first(h, k, this.#by(h, spot), joins)
+      if (there && said.wall) this.#chose(h, k, there)
+      return there ?? this.#first(h, k, [0, 0.45, 0.9].flatMap(off => (said.wall ? [said.wall] : WALLS).flatMap(w => along(w, said.at !== 'in', off))), joins) // that spot is full: as near to it as it goes
     }
     // Under his roof. What he works with just now lies beside him there, and all else where he keeps it.
     const half = ([u]: Pt) => !said.half || (said.half === 'left' ? u < 0 : u > 0)
@@ -126,9 +131,12 @@ export class Spots {
     return to
   }
   /** Where his picture has it. */
-  #wanted(h: Home, k: string, where: Where, joins: (h: Heap) => boolean, ok: (p: Pt) => boolean): Target | undefined {
-    const s = this.#s, [, side, w] = /^(inside|outside) by the (left|right|back) wall$/.exec(where) ?? [], pts: Pt[] = !whereAt(h).includes(where) ? [] : w ? along(w as Wall, side === 'outside') : where === 'behind the house' ? along('back', true) : where === 'beside the door' ? [[0.65, HV + 0.5], [1, HV + 0.5], [1.1, HV + 0.9]] : where === 'by the fire' ? s.fires.filter(f => Math.hypot(f.x - h.x, f.z - h.z) < AROUND).flatMap(f => [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => local(h, f.x + 1.4 * Math.sin(i * 0.63), f.z + 1.4 * Math.cos(i * 0.63)))) : []
-    return this.#first(h, k, pts.filter(p => ok(p) && spotOf(s, h, { x: outOf(h, ...p)[0], z: outOf(h, ...p)[1] }) === where), joins)
+  #wanted(h: Home, k: string, where: Where, joins: (h: Heap) => boolean, ok: (p: Pt) => boolean): Target | undefined { return where === 'gone' || !whereAt(h).includes(where) ? undefined : this.#first(h, k, this.#by(h, where).filter(ok), joins) }
+  /** The ground that has this name. place.ts says what a name means, here as in his picture, and where two names fit the one that he used comes first. */
+  #by(h: Home, spot: Spot): Pt[] {
+    const s = this.#s, [, side, w] = /^(inside|outside) by the (left|right|back|front) wall$/.exec(spot) ?? [], names = ([u, v]: Pt) => { const [x, z] = outOf(h, u, v); return spotsOf(s, h, { x, z }) }
+    const pts: Pt[] = w ? [0, 0.25].flatMap(off => along(w as Wall, side === 'outside', off)) : spot === 'behind the house' ? [0, 0.45, 0.9].flatMap(off => along('back', true, off)) : spot === 'beside the door' ? [[0.65, HV + 0.5], [1, HV + 0.5], [1.1, HV + 0.9], [-1.6, HV + 0.5], [-1.6, HV + 0.1]] : s.fires.filter(f => Math.hypot(f.x - h.x, f.z - h.z) < AROUND).flatMap(f => steps(0, 9, 1).map(i => local(h, f.x + 1.4 * Math.sin(i * 0.63), f.z + 1.4 * Math.cos(i * 0.63))))
+    return pts.filter(p => names(p).includes(spot)).sort((a, b) => Number(names(b)[0] === spot) - Number(names(a)[0] === spot))
   }
   #beside_([u, v]: Pt): Pt[] { return [[u, v + 0.45], [u, v - 0.45], [u + 0.45, v], [u - 0.45, v]].filter(([a, b]) => (Math.abs(a!) < HU && Math.abs(b!) < HV) === (Math.abs(u) < HU && Math.abs(v) < HV)) as Pt[] }
   /** Free floor as near to him as it goes. */
@@ -154,7 +162,7 @@ export class Spots {
   #to(h: Home, at: Pt, name: string, into?: Heap): Target | undefined {
     const s = this.#s, land = walkable(s.built), [u, v] = local(h, ...at), inside = within(h, ...at), k = inside ? 0.6 : 1 + 0.6 / (Math.hypot(u, v) || 1), step = outOf(h, u * k, v * k), stand = land.blocked(...step) ? at : step
     if (this.#near({ x: at[0], z: at[1] }) > 1.5 && !canReach([s.x, s.z], land)(stand)) return
-    const spot = h.kind === 'house' ? spotOf(s, h, { x: at[0], z: at[1] }) : undefined, wall = spot && / by the \w+ wall$/.test(spot) ? sayWhere(h, spot).replace(/^(?:in|out)side (?:by )?/, '') : ''
+    const spot = h.kind === 'house' ? spotsOf(s, h, { x: at[0], z: at[1] })[0] : undefined, wall = spot && / by the \w+ wall$/.test(spot) ? sayWhere(h, spot).replace(/^(?:in|out)side (?:by )?/, '') : ''
     return { at, stand, ...(into && { into }), name: name || (wall.startsWith('the ') ? `${wall} of your house` : h.kind === 'shelter' ? 'your shelter' : spot === 'behind the house' ? 'the back of your house' : spot === 'by the fire' ? 'the fire' : 'your house'), u, v, home: h }
   }
   #atFire(p: { x: number; z: number }) { return this.#s.fires.some(f => Math.hypot(f.x - p.x, f.z - p.z) < 1.8) }
@@ -166,7 +174,7 @@ export class Spots {
   #used(h: Home, k: string, { u, v }: Target) { const kind = kindOf(k); if (kind && !this.#f.all.some(p => p.home === h.id && p.kind === kind)) this.#set([...this.#f.all, { home: h.id, kind, u, v }]) }
   /** He named a wall for it. Another one than before counts when he names it two times one after the other. */
   #chose(h: Home, k: string, { u, v }: Target) {
-    const kind = kindOf(k), had = this.#f.all.find(p => p.home === h.id && p.kind === kind), at = (p: { u: number; v: number }) => { const [x, z] = outOf(h, p.u, p.v); return spotOf(this.#s, h, { x, z }) }, is = at({ u, v })
+    const kind = kindOf(k), had = this.#f.all.find(p => p.home === h.id && p.kind === kind), at = (p: { u: number; v: number }) => { const [x, z] = outOf(h, p.u, p.v); return spotsOf(this.#s, h, { x, z })[0] }, is = at({ u, v })
     if (!kind) return
     if (!had) return this.#used(h, k, { u, v } as Target)
     const { next, ...rest } = had, to: Place = at(had) === is ? rest : next && at(next) === is ? { ...rest, u, v } : { ...rest, next: { u, v } }
@@ -185,8 +193,8 @@ export class Spots {
 export function liesAt(s: State, p: { x: number; z: number }, on: string): string | undefined {
   const homes = homesOf(s.built).filter(h => !!roofed(h)), low = homes.find(h => h.kind === 'shelter' && within(h, p.x, p.z))
   if (low) return `${on} under the roof of your shelter`
-  const h = homes.filter(h => h.kind === 'house').sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0], spot = h && spotOf(s, h, p)
+  const h = homes.filter(h => h.kind === 'house').sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0], spot = h && spotsOf(s, h, p)[0]
   if (!h || !spot) return
   const wall = /^(in|out)side by the \w+ wall$/.exec(spot), where = sayWhere(h, spot).replace(/^inside /, '')
-  return wall ? (wall[1] === 'in' ? `${on} ${where}, under your roof` : `${on} ${where} of your house`.replace(/, where no wall is yet of your house$/, ' of your house, where no wall is yet')) : spot === 'in the middle of the house' ? `${on} ${spot}, under your roof` : spot === 'in the doorway' ? `${on} in the doorway of your house` : spot === 'beside the door' || spot === 'behind the house' ? `${on} ${spot.replace('the house', 'your house')}${spot === 'beside the door' ? ' of your house' : ''}` : spot === 'by the fire' ? `${on} by the fire` : undefined
+  return wall ? (wall[1] === 'in' ? `${on} ${where}, under your roof` : `${on} ${where} of your house`.replace(/, where no wall is of your house$/, ' of your house, where no wall is')) : spot === 'in the middle of the house' ? `${on} ${spot}, under your roof` : spot === 'in the doorway' ? `${on} in the doorway of your house` : spot === 'beside the door' || spot === 'behind the house' ? `${on} ${spot.replace('the house', 'your house')}${spot === 'beside the door' ? ' of your house' : ''}` : spot === 'by the fire' ? `${on} by the fire` : undefined
 }

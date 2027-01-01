@@ -63,6 +63,14 @@ test('the bars go up and down and the rope round the beam: he hears that it is a
   assert.equal(a.front(), a.garden.id); assert.doesNotMatch(a.read.at(-1)!, /it is what you work on/)
 })
 
+test('his lashed poles leaned on a prop cover nothing, again and again: that leaves all as it was too', async t => {
+  const a = life(t), own = (name: string, u: number) => { const [x, z] = outOf(a.h, u, 0.7); return thing(a.w, 'own' as FormName, { x, z, turn: 0 }, { name, how: 'tie', mix: { body: { of: 'pole', need: 1, n: 2, has: 1, fit: 0.7, parts: { pole: 2, vine: 1 } } } } as never) }
+  own('poles lashed', 0.9); own('prop pole standing up', -0.9)
+  const roof = wish(a, 'The poles lashed hold up the left half of my roof', 'Lean the poles lashed on the prop pole'), garden = wish(a, GARDEN, 'Dig a bed for the carrots'); a.wishes.workOn(roof, a.w.now()); await a.think()
+  let says = ''; for (let i = 0; i < 16; i++) { a.stand(outOf(a.h, 0.2, 0.3)); await a.think(['try', { action: 'lean', things: ['1 poles lashed'], on: 'prop pole standing up', idea: 'the poles lashed under the roof, to hold it up' }]); says += a.read.at(-1) }
+  await a.think(); says += a.read.at(-1)
+  assert.match(says, /You look up\. It covers nothing over you\./); assert(a.wishes.stuck(roof), JSON.stringify(roof.still)); assert.equal(a.front(), garden.id)
+})
 test('something about it is different: it can lead again', async t => {
   const a = barsOf(t); for (let i = 0; i < 8; i++) a.wishes.asBefore(a.up)
   await a.think(); assert.equal(a.front(), a.garden.id)

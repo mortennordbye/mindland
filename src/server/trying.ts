@@ -881,8 +881,8 @@ export class Trying {
     this.#b.changed(`Laid down ${words}`)
     return `${big(words)} ${goods.length > 1 || goods[0]![1] > 1 ? 'lie' : 'lies'} ${joins}on the ${this.#seenOn(into)} now${others.length ? `, next to the ${list(others.map(plainOf))}` : ''}.${fell}`
   }
-  /** What is for the fire stays at the fire, and in the dark and in need he lays nothing by. */
-  #atWork(k: string): boolean { const s = this.#s, now = this.#now; return !atEase(s, now) || (!isLight(now, s) && !nearFire(s.fires, [s.x, s.z], now)) || (!!this.#belongs(k).fire && s.fires.some(f => this.#near(f) < AT_FIRE)) }
+  /** What is for the fire stays at the fire, and in need he lays nothing by. In the dark it goes to its place too: his house is only some steps away, and in the evening he puts his tools away. */
+  #atWork(k: string): boolean { const s = this.#s, now = this.#now; return !atEase(s, now) || (!!this.#belongs(k).fire && s.fires.some(f => this.#near(f) < AT_FIRE)) }
 
   /** With "sense": he lays it down where he lives, on a free spot under the roof. When he is not there, he hears where it is and that he still has it. */
   #layHome(goods: [string, number][], on = ''): string {
