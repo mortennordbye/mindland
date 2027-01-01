@@ -13,14 +13,15 @@ import { plainName } from '../src/shared/own.ts'
 import type { State } from '../src/shared/state.ts'
 import * as THREE from 'three'
 import { Virtual } from '../tools/virtual.ts'
-import { found, JOINTS, stillAt, type Found, type Scene } from '../src/web/found.ts'
+import { found, JOINTS, moves, stillAt, type Found, type Scene } from '../src/web/found.ts'
 import type { V3 } from '../src/web/pick.ts'
 import { openPress, placeOf } from '../src/web/press.ts'
 import { Gait } from '../src/web/gait.ts'
 import { readAnimal } from '../src/web/animals.ts'
 import { Raccoon } from '../src/web/raccoon.ts'
 import { tell } from '../src/web/told.ts'
-import { stack } from '../src/web/keeps.ts'
+import { onThePegs, stack } from '../src/web/keeps.ts'
+import { pegAt } from '../src/shared/pegs.ts'
 import { Parts } from '../src/web/parts.ts'
 import { STACK } from '../src/shared/stack.ts'
 
@@ -210,4 +211,21 @@ test('a wood stack says what wood lies in it, how dry that is and how its cover 
   assert(ring.r * 2 > STACK.w && ring.r * 2 < (box.max.x - box.min.x) * 1.15, `${ring.r} ${box.max.x - box.min.x}`); assert(Math.abs(ring.y - standing(s.built, b.x, b.z) - box.max.y / 2) < 0.12, `${box.max.y}`)
   for (const [u, up, v] of [[0, 0.3, 0.2], [-0.55, 0.3, 0.3], [0.55, 0.3, 0.3], [0, 0.72, 0], [-0.5, 0.7, -0.3]] as const) assert.equal(press(u, up, v), `built:${b.id}`, `${u} ${up} ${v}`)
   for (const [u, up, v] of [[0, 1.3, 0], [-1.3, 0.1, 0]] as const) assert.notEqual(press(u, up, v), `built:${b.id}`, `${u} ${up} ${v}`)
+})
+
+test('pegs say what hangs on them, and each thing there is found and told by itself', t => {
+  const { s, scene, w } = life(t), p = at(-3, -4, 1.2), b = made(w, 'own', p, { name: 'pegs', how: 'press', pegs: { home: 's1', side: 'back' }, mix: mix('stick', 5) }), tells = (of: string) => says(scene(), { of, x: 0, y: 0, z: 0, r: 0 })
+  assert.deepEqual(tells(`built:${b.id}`), ['Pegs', 'Short sticks in the back wall of his house', 'Nothing hangs on them now.', 'Made of 5 sticks.', 'Made on day 8. As good as new.'])
+  const g = (wet = 0) => ({ n: 1, old: 0, wet }), has = { 'stone axe': g(), spear: g(), rope: g(), basket: g(), 'digging stick': g() }; s.heaps.push({ id: 'h1', x: b.x, z: b.z, in: b.id, has })
+  assert.equal(tells(`built:${b.id}`)![2], 'On them: 1 stone axe, 1 spear, 1 rope, 1 basket and 1 digging stick.'); assert.deepEqual(tells('hung:h1:stone axe:0'), ['Stone axe', 'It hangs on a peg in the back wall of his house'])
+  const low = standing(s.built, b.x, b.z), from = on(s, { x: p.x + 0.2 * Math.cos(b.turn) + 1.6 * Math.sin(b.turn), z: p.z + 1.6 * Math.cos(b.turn) }, 1.4), press = (u: number, up: number, v: number) => { const [x, z] = outOf(b, u, v); return found(scene(), look(from, [x, low + up, z])) }
+  for (const what of Object.keys(has)) { // where it is drawn, from its top to its lower end
+    const o = new Parts(1, 0); o.begin({ ...b, craft: 1 }, new THREE.Matrix4()); onThePegs(o, has, b)
+    const k = Object.keys(has).indexOf(what), { u, y } = pegAt(5, k), box = new THREE.Box3(), v = new THREE.Vector3()
+    for (const q of o.all().values()) { const a = q.attributes.position!; for (let i = 0; i < a.count; i++) { v.fromBufferAttribute(a, i); if (Math.abs(v.x - u) < 0.1) box.expandByPoint(v) } }
+    for (const part of [0.25, 0.5, 0.75]) { const f = press(u, y - (y - box.min.y) * part, -0.04); assert.equal(f?.of, `hung:h1:${what}:0`, `${what} ${part}`); assert(stillAt(scene(), f)); assert(!moves(f.of)) }
+  }
+  assert.equal(press(0.15, 1.16, -0.1)?.of, `built:${b.id}`)
+  s.built = s.built.map(o => (o.id === b.id ? { ...o, wear: 0.45 } : o)); assert.match(tells(`built:${b.id}`)!.join(' '), /2 of them are broken\./)
+  s.heaps = []; assert.equal(tells('hung:h1:stone axe:0'), undefined); assert.equal(stillAt(scene(), { of: 'hung:h1:stone axe:0', x: 0, y: 0, z: 0, r: 0 }), undefined)
 })

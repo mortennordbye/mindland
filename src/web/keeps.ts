@@ -5,6 +5,7 @@ import type { Built, Goods } from '../shared/made.ts'
 import { hooks } from '../shared/hung.ts'
 import { isDried, isUnder } from '../shared/store.ts'
 import { OVER } from '../shared/clothes.ts'
+import { onPegs, PEG, pegAt, pegsLeft, pegsOf } from '../shared/pegs.ts'
 import { coverIn, openIn, STACK } from '../shared/stack.ts'
 import { DRY, FROND, LEAF, piece, REED, STRAW, tieColour } from './goods.ts'
 import { farmed, harvestOf } from './harvest.ts'
@@ -121,6 +122,31 @@ export function hung(o: Parts, has: Goods, b: Built, house: boolean, built: read
     }
     from += n
   })
+}
+/** Where this peg comes out of the wall, and its end. Each looks up a little, and none as the one beside it. */
+const pegLine = (n: number, i: number, long: number): [V3, V3] => { const { u, y } = pegAt(n, i), way = 0.045 * Math.sin(i * 5.3 + n); return [[u - way * 0.4, y - 0.02, 0.01 - PEG.off], [u + way, y + 0.035 + 0.012 * Math.sin(i * 3.1), long - PEG.off]] }
+/** Short sticks in the wall. The ones that broke are short ends. */
+export function pegs(o: Parts, b: Built) {
+  const n = pegsOf(b), left = pegsLeft(b)
+  for (let i = 0; i < n; i++) { const [a, c] = pegLine(n, i, i < left ? 0.05 + PEG.out + 0.02 * Math.sin(i * 7) : 0.085); o.pole(a, c, 0.0175 + 0.003 * Math.sin(i * 4.3), i % 2 ? [1.75, 1.3, 0.95] : [1.5, 1.12, 0.84]) }
+}
+/** Cloth that hangs over one peg or over two: narrow and in folds at the top, and wide below. apart: metres between the two pegs. */
+function gathered(o: Parts, [x, y, z]: V3, apart: number, what: string) {
+  const big = !!OVER[what], long = big ? 0.66 : 0.4, low = (big ? 0.13 : 0.09) + apart * 0.5, top = 0.022 + apart * 0.5, g = new THREE.PlaneGeometry(2, 1, o.fine ? 10 : 20, o.fine ? 4 : 8), a = g.attributes.position!
+  for (let i = 0; i < a.count; i++) {
+    const u = a.getX(i), v = 0.5 - a.getY(i), wide = top + (low - top) * Math.sqrt(v), sag = apart * 0.22 * (1 - u * u) * (1 - v), fold = Math.cos(u * 9.4 + 0.8 * Math.sin(v * 3)) * (0.012 + 0.016 * v)
+    a.setXYZ(i, u * wide + 0.012 * Math.sin(v * 5), 0.02 - sag - v * long * (1 + 0.07 * Math.sin(u * 2.1 + 1)), fold + 0.03 * Math.sqrt(v))
+  }
+  g.computeVertexNormals(); o.plain(g, what.startsWith('woven') ? 0xa9985a : 0xc9b893, [x, y, z])
+}
+/** Each thing on its own peg: what is soft lies over it, and a tool hangs from a loop. */
+export function onThePegs(o: Parts, has: Goods, b: Built) {
+  const n = pegsOf(b)
+  for (const { what, i, at, to } of onPegs(b, has)) {
+    const [a, c] = pegLine(n, at, 0.05 + PEG.out), [e, f] = pegLine(n, to, 0.05 + PEG.out), k = 0.72, p = [0, 1, 2].map(j => (a[j]! + (c[j]! - a[j]!) * k + e[j]! + (f[j]! - e[j]!) * k) / 2) as V3
+    if (stuff(what).cloth || OVER[what]) gathered(o, p, c[1] === f[1] ? 0 : Math.hypot(f[0] - c[0], f[1] - c[1]), what)
+    else oneHangs(o, has, { what, n: 1, i }, [p[0], p[1] + 0.01, p[2]], at, at)
+  }
 }
 const DEEP: Record<string, { r: number; from: number; to: number }> = { basket: { r: 0.105, from: 0.03, to: 0.165 }, pot: { r: 0.07, from: 0.05, to: 0.2 }, 'dry pot': { r: 0.07, from: 0.05, to: 0.2 } }
 /** A basket or a pot that stands there, with his things in it: one sees more of them the fuller it is. Long things stand in it and look out. */

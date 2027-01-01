@@ -11,6 +11,7 @@ import { treesNear } from './land.ts'
 import { done, FOOD, homesOf, inPot, partOf, roofed, type Built } from './made.ts'
 import { MATERIALS } from './nature.ts'
 import { isOwn, madeWords, partsIn } from './own.ts'
+import { isPegs } from './pegs.ts'
 import { stackWords } from './stack.ts'
 import { knownSources, knownWater, RUNS } from './seen.ts'
 import type { State } from './state.ts'
@@ -179,7 +180,7 @@ export function howMade(s: State, now: number, deep = false): { cards: Card[]; s
     return { key: r.key, name: r.name, group: r.group, ...(hours && { hours }), now: state, parts, says, gives: r.gives }
   }
   /** What he put together with an idea of his own. It stands in no list, so only the thing itself says what is in it. */
-  const invented = s.built.filter(isOwn).map((b): Card => ({ key: b.id, name: big(b.name), group: 'own', hours: [b.work, b.work], now: 'made', says: b.store ? [stackWords(b)] : Object.keys(partsIn(b)).length ? [madeWords(b.how ?? 'tie', partsIn(b))] : [], gives: [], parts: Object.entries(partsIn(b)).map(([k, n]) => ({ name: big(plainOf(k)), point: 2, pieces: `${n}`, fits: [], more: 0 })) }))
+  const invented = s.built.filter(isOwn).map((b): Card => ({ key: b.id, name: big(b.name), group: 'own', hours: [b.work, b.work], now: 'made', says: b.store ? [stackWords(b)] : isPegs(b) ? [`Short sticks in the ${b.pegs!.side} wall of his house. His things hang on them.`] : Object.keys(partsIn(b)).length ? [madeWords(b.how ?? 'tie', partsIn(b))] : [], gives: [], parts: Object.entries(partsIn(b)).map(([k, n]) => ({ name: big(plainOf(k)), point: 2, pieces: `${n}`, fits: [], more: 0 })) }))
 
   return {
     cards: [...list.map(card), ...invented],

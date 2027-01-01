@@ -3,7 +3,7 @@
  * A new text goes into one of these lists by hand. Shown: somebody beside him could see or hear it, and it holds nothing of his own thoughts, no name that he gave, and nothing of the guardian angel.
  */
 export const SHOWN = [
-  'Took honeycomb from the bees', 'Held smoke under the bees', 'Pressed honey out of a comb', 'Lit a candle', 'Blew out a candle', 'Made a hollow log', 'Made a wood stack', 'Gave the bees a home', 'Put up a home for bees', 'Took up an empty hive',
+  'Took honeycomb from the bees', 'Held smoke under the bees', 'Pressed honey out of a comb', 'Lit a candle', 'Blew out a candle', 'Made a hollow log', 'Made a wood stack', 'Made pegs in a wall', 'Changed the pegs in a wall', 'Gave the bees a home', 'Put up a home for bees', 'Took up an empty hive',
   'Planted the seed of a tree', 'Planted a young tree', 'Took the pips out of a fruit', 'Put a fence round a young tree', 'Watered a young tree', 'Dug up a young tree', 'Pulled up a dry shoot',
   'Drove a wedge into a rock', 'Put wood into the crack of a rock', 'Took wood out of the crack of a rock', 'Laid stones round the fire', 'Put water on a rock', 'Rolled a …|Rolled a stone block', 'Split a rock into two halves', 'Threw cold water on a hot rock', 'Worked on a stone block',
   'Baked flat bread', 'Pressed the dough flat', 'Closed the fence', 'Dried beans', 'Dried grain ears', 'Dug a row in the garden', 'Gathered ash', 'Crushed grain to flour', 'Threshed grain', 'Kept seeds of the best …', 'Let … into the pen|Let the cow into the pen', 'Let … out of the pen|Let the cow out of the pen', 'Made dough', 'Opened the fence', 'Planted … in the garden|Planted beans in the garden', 'Pulled weeds out of the garden', 'Scattered … over the garden|Scattered dung over the garden',

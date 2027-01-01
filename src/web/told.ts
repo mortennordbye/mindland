@@ -15,6 +15,7 @@ import { design, done, homeAt, homesOf, HOT_ASH, leaksIn, roofed, vesselOf, type
 import { amountAt, counted, sourceOf, type Material } from '../shared/nature.ts'
 import { isOwn, joinWords } from '../shared/own.ts'
 import { COATS } from '../shared/pets.ts'
+import { isPegs, pegsLeft, pegsOf } from '../shared/pegs.ts'
 import { howWet, isStack, overIt } from '../shared/stack.ts'
 import { isRing } from '../shared/stone.ts'
 import { hangsOn, inOn, inside, roomIn } from '../shared/store.ts'
@@ -38,7 +39,7 @@ const shown = (g: Goods, hung = false) => list(Object.entries(g).filter(([, b]) 
 /** The names that the world gives: plainName in shared/own.ts, a heap in trying.ts, and the first parts of a cart. They stay when he adds something else later. */
 const WORLDS = /^(weave|lump|heap|cone|mark|bundle) of |^axle$|^(pole with two|frame on) /
 /** Did he think of this name himself? */
-const invented = (b: Built) => ((isOwn(b) && !isStack(b)) || (b.what === 'figure' && !isRing(b))) && !WORLDS.test(b.name)
+const invented = (b: Built) => ((isOwn(b) && !isStack(b) && !isPegs(b)) || (b.what === 'figure' && !isRing(b))) && !WORLDS.test(b.name)
 
 /** "It is a pile of 3 flat stones." */
 function figure(b: Built): string {
@@ -55,6 +56,11 @@ function stacked({ s }: Scene, b: Built, burns: string | false | undefined): Tol
   const has = Object.entries(s.heaps.find(h => h.in === b.id)?.has ?? {}).filter(([, g]) => g.n > 0), full = has.reduce((n, [k, g]) => n + g.n * stuff(k).kg, 0) > roomIn(b) - 0.5, whole = b.left <= 0
   return { name: big(b.name), sub: !whole ? 'He is making it' : 'He keeps his wood in it', lines: [burns, has.length ? `In it: ${list(has.map(([k, g]) => `${some(g.n, k)} (${howWet(g.wet)})`))}.${full ? ' It is full.' : ''}` : 'No wood lies in it now.', overIt(b), `Made of ${counts(stuffOf(b))}.`, `${since(s.born, b)}${whole ? (/^N/.test(overIt(b)) ? `${worn(b.wear)}.` : '') : `${big(partDone(done(b)))}.`}`.trim()].filter((t): t is string => !!t) }
 }
+/** Pegs in a wall: what hangs on them, and how many of them are broken. */
+function onPegsOf({ s }: Scene, b: Built, burns: string | false | undefined): Told {
+  const has = s.heaps.find(h => h.in === b.id)?.has ?? {}, all = shown(has, true), gone = pegsOf(b) - pegsLeft(b), one = pegsOf(b) === 1, whole = b.left <= 0
+  return { name: big(b.name), sub: !whole ? 'He is making it' : `${one ? 'A short stick' : 'Short sticks'} in the ${b.pegs!.side} wall of his house`, lines: [burns, all ? `On ${one ? 'it' : 'them'}: ${all}.` : `Nothing hangs on ${one ? 'it' : 'them'} now.`, gone > 0 && (one ? 'It is broken.' : pegsLeft(b) ? `${gone} of them ${gone === 1 ? 'is' : 'are'} broken.` : 'All of them are broken.'), `Made of ${counts(stuffOf(b))}.`, `${since(s.born, b)}${whole ? `${worn(b.wear)}.` : `${big(partDone(done(b)))}.`}`].filter((t): t is string => !!t) }
+}
 function made(w: Scene, b: Built): Told {
   const { s, next } = w, day = dayNumber(s.born, b.at), parts = stuffOf(b), whole = b.left <= 0, of = counts(parts), lines: string[] = []
   const burns = s.burns?.some(o => o.of === b.id) && 'It burns.', kept = s.heaps.filter(h => h.in === b.id).map(h => shown(h.has, hangsOn(b))).filter(Boolean), lies = s.items.filter(i => i.on === b.id && i.id !== s.holding).map(i => i.name)
@@ -66,6 +72,7 @@ function made(w: Scene, b: Built): Told {
     return { name: big(b.what === 'post' && b.side ? `${b.side} post` : b.what === 'frame' ? 'leaning sticks' : b.what === 'cover' ? 'cover on the sticks' : named(b)), sub: `A part of his ${h?.kind ?? 'house'}`, lines }
   }
   if (isStack(b)) return stacked(w, b, burns)
+  if (isPegs(b)) return onPegsOf(w, b, burns)
   if (b.what === 'mailbox') return { name: 'Mailbox', sub: 'Letters to him come into it', lines: [`It stands here since day ${day}.`] }
   const beds = s.built.filter(o => !o.held && (o.what === 'bed' || (o.what === 'bed of leaves' && /^bed/.test(o.name)))), isBed = beds.includes(b), room = homeAt(s.built, b.x, b.z)
   const his = isBed && (beds.length === 1 || (s.activity.kind === 'sleep' && s.activity.on === b.id) || (!!room && roofed(room) && !beds.some(o => o !== b && homeAt(s.built, o.x, o.z))))
@@ -121,6 +128,11 @@ export function tell(w: Scene, of: string): Told | undefined {
       const i = s.items.find(i => i.id === id); if (!i || i.id === s.holding) return
       const on = s.built.find(b => b.id === i.on), day = i.came && dayNumber(s.born, i.came)
       return { name: big(i.name), sub: i.mine ? 'A thing that he found' : i.came ? 'He has not picked it up yet' : 'A small thing' /* of the first land: nobody wrote down if he had it */, lines: [day ? `It came here on day ${day}${i.mine ? ', and he keeps it' : ''}.` : '', on ? `It lies ${into(on) ? 'in' : 'on'} the ${on.name}.` : ''].filter(Boolean) }
+    }
+    case 'hung': { // one thing on a peg
+      const [heap, what = ''] = id.split(':'), h = s.heaps.find(h => h.id === heap), g = h?.has[what], b = h && s.built.find(b => b.id === h.in); if (!g || g.n < 1 || !b || !isPegs(b)) return
+      const how = fresh(g, what, true)
+      return { name: big(stuff(what).one), sub: `It hangs on a peg in the ${b.pegs!.side} wall of his house`, lines: how ? [`${big(how)}.`] : [] }
     }
     case 'heaps': {
       const h = s.heaps.find(h => h.id === id), all = h && Object.values(h.has).some(g => g.n > 0) ? Object.keys(h.has).filter(k => h.has[k]!.n > 0) : []; if (!h || !all.length) return

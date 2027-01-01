@@ -22,7 +22,8 @@ import { Floors, patches, Trod, type Round } from './trod.ts'
 import { ownThing } from './own.ts'
 import { damp } from './ground.ts'
 import { plainSkin, stoneSkin, wet, woodSkin } from './skins.ts'
-import { airOf, filled, hung, line, pit, rack, stack, stacked, stored, storehouse } from './keeps.ts'
+import { airOf, filled, hung, line, onThePegs, pegs, pit, rack, stack, stacked, stored, storehouse } from './keeps.ts'
+import { isPegs, pegsLeft } from '../shared/pegs.ts'
 import { isStack } from '../shared/stack.ts'
 import { hangsOn, inside, isUnder, VESSELS } from '../shared/store.ts'
 import { atWork, FRAME, frameParts, leaning, placeOf } from '../shared/work.ts'
@@ -126,7 +127,7 @@ function model(o: Parts, b: Built, rows: Row[] = [], house = false) {
   const D = design(b.what), w = D.w, d = D.d, c = 1 - b.craft, leg = (x: number, z: number, h: number, r = 0.034) => o.branch(r, h + DOWN, [x, -DOWN, z], BARK, [0, 0, (o.rnd() - 0.5) * 0.12 * c])
   const tie = tieOf(b), X: V3 = [1, 0, 0], Y: V3 = [0, 1, 0], Z: V3 = [0, 0, 1], lash = (at: V3, a: V3, c: V3 | null, ra: number, rc: number, n = 2, apart = 0) => { if (tie !== null) o.lash(at, a, c, ra, rc, tie, n, apart) }
   switch (b.what) {
-    case 'own': if (isStack(b)) stack(o, b); else ownThing(o, b); break
+    case 'own': if (isStack(b)) stack(o, b); else if (isPegs(b)) pegs(o, b); else ownThing(o, b); break
     case 'bench':
       for (const x of [-1, 1]) for (const z of [-1, 1]) leg(x * (w / 2 - 0.1), z * (d / 2 - 0.09), 0.27)
       for (const x of [-1, 1]) { o.board(0.06, 0.05, d - 0.04, [x * (w / 2 - 0.1), 0.25, 0], DARK); for (const z of [-1, 1]) lash([x * (w / 2 - 0.1), 0.235, z * (d / 2 - 0.09)], Z, Y, 0.036, 0.036) }
@@ -480,7 +481,7 @@ export class Made {
   #in = '' // the home whose front is away
   /** He changed the ground: what stands or lies on it is looked at again. */
   again() { this.#last.built = null; this.#trod.again(); this.#sunk = true }
-  #look(b: Built, far: number) { return `${b.id}${b.side ?? ''}${lifted(b)},${b.x.toFixed(2)},${b.z.toFixed(2)},${b.turn.toFixed(2)},${b.what === 'frame' ? `${frameParts(b, far)}/${leaning(b)}` : Math.ceil(far * 14)},${Math.round(b.wear * 5)},${Object.values(b.mix).map(m => m.of + Math.round((9 * m.has) / m.need) + (m.parts && b.what === 'own' ? b.how + JSON.stringify(m.parts) : '')).join('.')},${b.words ?? ''}${b.store ?? ''}${Object.values(b.mix).some(m => m.of === 'fern') ? `,dry${dryOf(b, this.#now)}` : ''}` }
+  #look(b: Built, far: number) { return `${b.id}${b.side ?? ''}${lifted(b)},${b.x.toFixed(2)},${b.z.toFixed(2)},${b.turn.toFixed(2)},${b.what === 'frame' ? `${frameParts(b, far)}/${leaning(b)}` : Math.ceil(far * 14)},${Math.round(b.wear * 5)},${Object.values(b.mix).map(m => m.of + Math.round((9 * m.has) / m.need) + (m.parts && b.what === 'own' ? b.how + JSON.stringify(m.parts) : '')).join('.')},${b.words ?? ''}${b.store ?? ''}${b.pegs ? `p${pegsLeft(b)}` : ''}${Object.values(b.mix).some(m => m.of === 'fern') ? `,dry${dryOf(b, this.#now)}` : ''}` }
 
   /** Makes what looks different now. */
   #make(s: State, now: number) {
@@ -499,12 +500,13 @@ export class Made {
     if (works) this.#group(groups, { id: 'work', x: works.x, z: works.z, wide: 1, always: true, more: levels, list: [one(works), ...(cuts ? [{ id: 'chips', key: `chips${works.id}${cuts}`, make: (all: Parts) => { all.begin({ id: works.id, craft: 1 }, this.#base(works), 1); all.lies = this.#lies(works); chips(all, design(works.what), cuts * 14) } }] : [])] })
     const kept = (h: State['heaps'][number]) => (h.in ? up.find(b => b.id === h.in && (b.what === 'shelf' || b.what === 'cold pit' || b.what === 'storehouse' || hangsOn(b) || isStack(b))) : undefined)
     const loose = this.slices ? s.heaps.flatMap(h => { if (h.in || !h.has[this.slices!]) return [h]; const { [this.slices!]: _, ...has } = h.has; return Object.keys(has).length ? [{ ...h, has }] : [] }) : s.heaps // cart.ts draws the round slices
-    this.#squares('heaps', loose.map(h => ({ id: h.id, x: h.x, z: h.z, key: `${h.id}${h.in ?? ''}${vesselOf(h) ?? ''}${kept(h)?.turn.toFixed(2) ?? ''}${h.x.toFixed(1)},${h.z.toFixed(1)}${lifted(h)},${kept(h) && isStack(kept(h)!) ? Object.entries(h.has).map(([k, g]) => `${k}${g.n}`).join() : goodsKey(h.has)}${kept(h) && hangsOn(kept(h)!) ? Object.values(h.has).map(airOf).join() : ''}`, make: all => {
+    this.#squares('heaps', loose.map(h => ({ id: h.id, x: h.x, z: h.z, key: `${h.id}${h.in ?? ''}${vesselOf(h) ?? ''}${kept(h)?.turn.toFixed(2) ?? ''}${h.x.toFixed(1)},${h.z.toFixed(1)}${lifted(h)},${kept(h) && (isStack(kept(h)!) || isPegs(kept(h)!)) ? Object.entries(h.has).map(([k, g]) => `${k}${g.n}`).join() : goodsKey(h.has)}${kept(h) && hangsOn(kept(h)!) ? Object.values(h.has).map(airOf).join() : ''}`, make: all => {
       const b = kept(h)
       if (h.in && !b) return // in a box or a basket one does not see it
       if (!b) { all.begin({ id: h.id, craft: 1 }, new THREE.Matrix4().compose(new THREE.Vector3(h.x, standing(up, h.x, h.z), h.z), lying(up, h.x, h.z, hash(h.id) % 6, 0.35), ONE)); const v = vesselOf(h), goods = inside(h); return v ? filled(all, goods, v, Object.entries(goods).reduce((n, [k, g]) => n + stuff(k).kg * g.n, 0) / VESSELS[v]!.kg) : heap(all, h.has) }
       const home = isUnder(b) ? homes.find(o => o.id === b.site) : undefined
       all.begin({ id: h.id, craft: 1 }, home ? this.#homeBase(home) : this.#base(b))
+      if (isPegs(b)) return onThePegs(all, h.has, b)
       if (hangsOn(b)) return hung(all, h.has, b, inHouse(b), up)
       if (b.what === 'storehouse') return stored(all, h.has)
       if (isStack(b)) return stacked(all, h.has)

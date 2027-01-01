@@ -16,6 +16,7 @@ import { cut } from './speech.ts'
 import { homeCalled } from './begun.ts'
 import { called, Trying } from './trying.ts'
 import { does, isOwn, seatHere } from '../shared/own.ts'
+import { isPegs } from '../shared/pegs.ts'
 import type { Grown } from './grown.ts'
 import { isMat, matCalled, onBed, rolls, weighs } from '../shared/apart.ts'
 import { restsOn } from '../shared/clothes.ts'
@@ -103,7 +104,7 @@ export class Making {
     if (distanceTo(b, ...this.#me()) > REACH) return `The ${b.name} is too far away to reach.`
     if (b.site || b.what === 'mailbox' || (design(b.what).fixed ?? false) || b.what === 'fish trap') return `The ${called(b)} stays where it is. You cannot carry it.`
     if (b.left > 0) return `The ${b.name} is not done. It would fall apart.`
-    const no = this.#cannotMove(b) || this.tries.own.stays(b)
+    const no = (isPegs(b) && this.tries.own.stays(b)) || this.#cannotMove(b) || this.tries.own.stays(b)
     if (no) return no
     if (isMat(b)) {
       const a = s.activity

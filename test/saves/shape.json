@@ -117,7 +117,7 @@
   "src/shared/land.ts Pt": "[x: number, z: number]",
   "src/shared/landmarks.ts LandmarkName": "(typeof LANDMARKS)[number] | OldName",
   "src/shared/made.ts Batch": "{ n: number; old: number; wet: number; air?: number }",
-  "src/shared/made.ts Built": "{ id: string; what: DesignName; name: string; words?: string; x: number; z: number; turn: number; craft: number; at: number; held?: true; mix: Mix; work: number; left: number; wear: number; site?: string; side?: Side; home?: string; water?: number; how?: Action; haul?: Haul; store?: 'wood' }",
+  "src/shared/made.ts Built": "{ id: string; what: DesignName; name: string; words?: string; x: number; z: number; turn: number; craft: number; at: number; held?: true; mix: Mix; work: number; left: number; wear: number; site?: string; side?: Side; home?: string; water?: number; how?: Action; haul?: Haul; store?: 'wood'; pegs?: { home: string; side: 'left' | 'right' | 'back' | 'front' } }",
   "src/shared/made.ts Crop": "(typeof CROPS)[number]",
   "src/shared/made.ts DesignName": "FormName | 'mailbox'",
   "src/shared/made.ts Dish": "{ key: string; name: string; plain: string; taste: string; good: number; at: number; bowls: number; food?: number; x?: number; z?: number }",

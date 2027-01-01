@@ -8,6 +8,7 @@ import { form, goodness, list, plainOf, type Action, type FormName, type Mix, ty
 import { HAULS, type Haul } from './cart.ts'
 import { bedAt } from './outcrops.ts'
 import { dryUnder, inTheWay, isOwn } from './own.ts'
+import { isPegs } from './pegs.ts'
 import { STACK } from './stack.ts'
 
 export const CROPS = ['carrots', 'tomatoes', 'beans', 'pumpkins'] as const
@@ -30,7 +31,7 @@ export const roomNear = (s: { built: readonly Built[]; x: number; z: number }) =
  * One thing, or one part of a home. turn: radians, its front looks to +z at 0. craft: how well it was made, 0 to 1. held: he carries it.
  * work: his hours that it takes in all, left: what is left of them. wear: 0 to 1. A part has the place of its whole home, the home (site) and its side. home: his name for the whole home, on one of its parts. water: in a stone basin, 0 to 1. how: the act that put an own thing together, see own.ts.
  */
-export type Built = { id: string; what: DesignName; name: string; words?: string; x: number; z: number; turn: number; craft: number; at: number; held?: true; mix: Mix; work: number; left: number; wear: number; site?: string; side?: Side; home?: string; water?: number; how?: Action; haul?: Haul; store?: 'wood' } // store: wood lies in it in rows, see stack.ts. haul: it comes along behind him, see cart.ts
+export type Built = { id: string; what: DesignName; name: string; words?: string; x: number; z: number; turn: number; craft: number; at: number; held?: true; mix: Mix; work: number; left: number; wear: number; site?: string; side?: Side; home?: string; water?: number; how?: Action; haul?: Haul; store?: 'wood'; pegs?: { home: string; side: 'left' | 'right' | 'back' | 'front' } } // store: wood lies in it in rows, see stack.ts. pegs: they look out of this wall of this home, see pegs.ts. haul: it comes along behind him, see cart.ts
 export type Batch = { n: number; old: number; wet: number; air?: number } // old: 0 fresh, 1 bad. wet: 0 to 1. air: food on a rack or a line, 0 fresh, 1 hard and dry
 export type Goods = Record<string, Batch>
 /** What lies somewhere: on the ground, or in or on a thing that keeps it (in). into: the basket or pot of this heap stands there, and all the rest of the heap is in it. for: what he laid it down for, in his own words, and since: when. Only with "knack", and only for the owner. */
@@ -231,7 +232,8 @@ export const treeNear = (x: number, z: number, more = 1.5) => treesNear(x, z, 4)
 export function standOf(b: Built, me?: { x: number; z: number }): Pt {
   const D = design(b.what), h: Home = { id: '', kind: D.part ?? 'house', parts: [], x: b.x, z: b.z, turn: b.turn }
   if (b.site) return h.kind === 'shelter' ? outOf(b, 0, 0.05) : outOf(b, -0.5, HV + 0.7)
-  if (b.what === 'bed of leaves' || (isOwn(b) && !b.store && !inTheWay(b))) return [b.x, b.z]
+  if (b.what === 'bed of leaves' || (isOwn(b) && !b.store && !isPegs(b) && !inTheWay(b))) return [b.x, b.z]
+  if (isPegs(b)) return outOf(b, 0, 0.5)
   const v = sizeOf(b).d / 2 + (b.what === 'bridge' ? 0.15 : 0.4), a = outOf(b, 0, b.haul ? HAULS[b.haul].him : v), c = outOf(b, 0, b.haul ? -HAULS[b.haul].d / 2 - 0.4 : -v)
   if (b.what === 'fish trap') { const c = nearestFree(b.x, b.z); return c ? cellPt(c) : [b.x, b.z] }
   if (b.what === 'bridge' && me) return Math.hypot(c[0] - me.x, c[1] - me.z) < Math.hypot(a[0] - me.x, a[1] - me.z) ? c : a

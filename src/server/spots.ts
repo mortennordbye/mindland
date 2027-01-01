@@ -8,6 +8,7 @@ import { plainOf, stuff, stuffIn } from '../shared/craft.ts'
 import { canReach, type Pt } from '../shared/land.ts'
 import { builtBy, distanceTo, doorAt, homeAt, homesOf, HU, HV, keptFree, local, outOf, partOf, roofed, vesselOf, walkable, within, type Built, type Heap, type Home } from '../shared/made.ts'
 import type { State } from '../shared/state.ts'
+import { isPegs } from '../shared/pegs.ts'
 import { isStack } from '../shared/stack.ts'
 import { hisHeaps } from '../shared/store.ts'
 import { loadPart, saveLater } from './keep.ts'
@@ -64,9 +65,9 @@ export function staysHere(acts: readonly { name: string; input: unknown }[], i: 
 /** In the evening a tool that he lays down without a spot goes where he keeps it, also in the dark: that is what he puts it away for. */
 export function putsAway(input: unknown): { on: string } | undefined { const { what, on } = (input ?? {}) as Record<string, unknown>, k = typeof what === 'string' && !on ? stuffIn(what) : undefined; return k && stuff(k).tool ? { on: 'where I keep it' } : undefined }
 
-/** Where it goes. into: the heap that it joins. name: how he hears of the way there. free: he named no spot, so it can as well lie beside him. store: the wood stack in which it goes, and no heap. */
+/** Where it goes. into: the heap that it joins. name: how he hears of the way there. free: he named no spot, so it can as well lie beside him. store: the wood stack in which it goes or the pegs on which it hangs, and no heap. */
 export type Target = { at: Pt; stand: Pt; into?: Heap; name: string; free?: true; store?: string; of: string; u: number; v: number; home: Home }
-type Place = { home: string; kind: Kind; u: number; v: number; next?: { u: number; v: number }; piece?: number; chose?: number; stack?: number } // next: he named another spot once. piece: the piece of his picture that gave it. chose: he chose it by his own words, and no piece up to this one counts any more. stack: the same for the day on which he made his wood stack
+type Place = { home: string; kind: Kind; u: number; v: number; next?: { u: number; v: number }; piece?: number; chose?: number; stack?: number } // next: he named another spot once. piece: the piece of his picture that gave it. chose: he chose it by his own words, and no piece up to this one counts any more. stack: the same for the day on which he made his wood stack or his pegs
 type File = { v: 1; all: Place[]; round?: Record<string, number> } // round: when he last heard that he went round this thing
 
 const isPlace = (p: Place | null) => !!p && typeof p === 'object' && typeof p.home === 'string' && typeof p.kind === 'string' && Number.isFinite(p.u) && Number.isFinite(p.v) && Math.hypot(p.u, p.v) < 9 && [p.piece, p.chose, p.stack].every(n => n === undefined || Number.isFinite(n)) && (p.next === undefined || (!!p.next && Number.isFinite(p.next.u) && Number.isFinite(p.next.v)))
@@ -133,17 +134,17 @@ export class Spots {
   }
   /** Has this wood its place at another spot than where the stack stands? So it is when his picture has it there, or when he chose another wall for it after he made the stack. */
   elsewhere(h: Home, k: string, b: Built): boolean {
-    const here = spotsOf(this.#s, h, b, halfWide(b)), had = this.#f.all.find(p => p.home === h.id && p.kind === kindOf(k)), may = whereAt(h), of = (p: { kind: string; of: string; home: string; where: Where }) => p.kind === 'stuff' && p.of === k && p.home === h.id && p.where !== 'gone' && may.includes(p.where)
+    const here = spotsOf(this.#s, h, b, halfWide(b)), had = isPegs(b) && kindOf(k) !== 'tools' ? undefined : this.#f.all.find(p => p.home === h.id && p.kind === kindOf(k)), may = whereAt(h), of = (p: { kind: string; of: string; home: string; where: Where }) => p.kind === 'stuff' && p.of === k && p.home === h.id && p.where !== 'gone' && may.includes(p.where)
     const open = this.#b.grown?.by('order', p => p.open().find(of)), done = this.#b.grown?.by('order', p => p.done().find(of)), wants = open ?? (done && done.id > Math.max(had?.stack ?? 0, had?.chose ?? 0) ? done : undefined)
     if (wants) return !here.includes(wants.where as Spot)
     return had?.chose !== undefined && !spotsOf(this.#s, h, (([x, z]) => ({ x, z }))(outOf(h, had.u, had.v))).some(o => here.includes(o))
   }
-  /** His wood stack stands now, and it is newer than what he chose before for his wood. */
+  /** His wood stack stands now, and it is newer than what he chose before for his wood. The same for his pegs and his tools. */
   stacked(b: Built) {
-    const h = this.#homeBy(homesOf(this.#s.built).filter(h => h.kind === 'house' && !!roofed(h)), b), last = Math.max(0, ...(this.#b.grown?.by('order', p => p.done().map(p => p.id)) ?? []))
+    const h = this.#homeBy(homesOf(this.#s.built).filter(h => h.kind === 'house' && !!roofed(h)), b), of: Kind[] = isPegs(b) ? ['tools'] : ['sticks', 'poles'], last = Math.max(0, ...(this.#b.grown?.by('order', p => p.done().map(p => p.id)) ?? []))
     if (!h) return
     this.#fromPicture(h)
-    this.#set(this.#f.all.map(p => { const { chose: _, next: _n, ...rest } = p; return p.home === h.id && (p.kind === 'sticks' || p.kind === 'poles') ? { ...rest, piece: Math.max(p.piece ?? 0, last), stack: last } : p }))
+    this.#set(this.#f.all.map(p => { const { chose: _, next: _n, ...rest } = p; return p.home === h.id && of.includes(p.kind) ? { ...rest, piece: Math.max(p.piece ?? 0, last), stack: last } : p }))
   }
 
   #homeBy(homes: Home[], p: { x: number; z: number }) { return [...homes].sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0]! }
@@ -224,7 +225,7 @@ export class Spots {
   #chose(h: Home, k: string, { u, v }: Target) {
     const kind = kindOf(k), had = this.#f.all.find(p => p.home === h.id && p.kind === kind), at = (p: { u: number; v: number }) => { const [x, z] = outOf(h, p.u, p.v); return spotsOf(this.#s, h, { x, z })[0] }, is = at({ u, v })
     if (!kind) return
-    const stack = (kind === 'sticks' || kind === 'poles') && this.#s.built.some(b => isStack(b) && Math.hypot(b.x - h.x, b.z - h.z) < AROUND) // then wood without a word goes in there, so also the first wall that he names needs a second time
+    const stack = (kind === 'sticks' || kind === 'poles' || kind === 'tools') && this.#s.built.some(b => (kind === 'tools' ? isPegs(b) : isStack(b)) && Math.hypot(b.x - h.x, b.z - h.z) < AROUND) // then wood without a word goes in there, so also the first wall that he names needs a second time
     if (!had) return this.#set([...this.#f.all, { home: h.id, kind, u, v, ...(stack && { next: { u, v } }) }])
     const { next, ...rest } = had, to: Place = at(had) === is && (!stack || had.chose !== undefined) ? rest : next && at(next) === is ? { ...rest, u, v, chose: Math.max(0, ...(this.#b.grown?.by('order', p => p.done().map(p => p.id)) ?? [])) } : { ...rest, next: { u, v } }
     this.#set(this.#f.all.map(p => (p === had ? to : p)))

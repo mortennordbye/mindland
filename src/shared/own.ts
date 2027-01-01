@@ -4,6 +4,7 @@
  */
 import { list, namesIn, nothing, NOTHING, plainOf, shelterFrame, stuff, stuffIn, toDry, type Action, type Have } from './craft.ts'
 import type { Built } from './made.ts'
+import { isPegs, pegWords } from './pegs.ts'
 import { stackWords } from './stack.ts'
 
 /** The acts that put things together. */
@@ -143,6 +144,7 @@ export const plainName = (act: Action, h: Have) => { const [k = 'stick'] = Objec
 /** What he sees when he looks closely. Only what the eye and the paw can tell. */
 export function lookWords(b: Built): string {
   if (b.store) return stackWords(b)
+  if (isPegs(b)) return pegWords(b)
   const d = does(b), h = partsIn(b)
   return [
     madeWords(b.how ?? 'tie', h), b.haul === 'sled' ? 'Two smooth poles lie under it, one on each side.' : b.haul && 'It stands on two round slices of wood, and it rolls when you push it.', gripWords(gripOf(b) * (1 - 0.6 * b.wear)), d.edge && 'There is a sharp edge on it.', d.far && 'It is longer than you are.', d.room && 'There is room inside it, and small things stay in it.', d.over > 0 && 'It is wide above, and the ground under it lies in the shade.',

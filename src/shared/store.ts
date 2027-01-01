@@ -7,6 +7,7 @@ import { stuff } from './craft.ts'
 import { grows } from './grow.ts'
 import { builtBy, design, exposure, homesOf, roofed, vesselOf, within, type Batch, type Built, type DesignName, type Goods, type Heap, type Home } from './made.ts'
 import { does, isOwn, partsIn } from './own.ts'
+import { CARRIES, isPegs, MOST_PEGS } from './pegs.ts'
 import { isWood, rainIn, STACK } from './stack.ts'
 
 /** rain: how much of the rain comes to it, so dry is the rest of it. under: it hangs under the roof of a home. */
@@ -34,8 +35,8 @@ function ownKeeper(b: Built): Keeper | undefined {
   return k ?? undefined
 }
 const LOADS = Object.fromEntries(Object.entries(HAULS).map(([k, h]) => [k, { kg: h.kg, on: true as const }]))
-const WOOD: Keeper = { kg: STACK.kg }
-const keeper = (b: Built): Keeper | undefined => (b.store ? WOOD : b.haul ? LOADS[b.haul] : isOwn(b) ? ownKeeper(b) : KEEPERS[b.what])
+const WOOD: Keeper = { kg: STACK.kg }, PEGS: Keeper = { kg: MOST_PEGS * CARRIES, high: 1, on: true, hangs: true } // how many things go there is in pegs.ts
+const keeper = (b: Built): Keeper | undefined => (b.store ? WOOD : isPegs(b) ? PEGS : b.haul ? LOADS[b.haul] : isOwn(b) ? ownKeeper(b) : KEEPERS[b.what])
 /** The kilos that he can lay into it or on it. 0: he can lay nothing there. The trap keeps only what swam into it. */
 export const roomIn = (b: Built) => (b.left > 0 || (keeper(b)?.open && !grows('sense')) ? 0 : keeper(b)?.kg ?? design(b.what).keeps ?? 0)
 /** A handful of small things, or a grub, does not stay on a row of sticks. */
@@ -46,7 +47,7 @@ export const hangsOn = (b: Built) => !!keeper(b)?.hangs
 /** Does it carry what hangs under a roof? */
 export const isUnder = (b: Built) => !!keeper(b)?.under
 /** "on the shelf", "in the box", "under the roof". name: what he calls it. built: when the roof can be gone, for then only the sticks or the beams are there. */
-export const inOn = (b: Built, name: string, built?: Built[]) => (isUnder(b) ? (built && !homesOf(built).some(h => h.id === b.site && roofed(h)) ? `on the ${b.what === 'beams' ? 'beams' : 'sticks'}` : 'under the roof') : `${keeper(b)?.on ? 'on' : 'in'} the ${name}`)
+export const inOn = (b: Built, name: string, built?: Built[]) => (isUnder(b) ? (built && !homesOf(built).some(h => h.id === b.site && roofed(h)) ? `on the ${b.what === 'beams' ? 'beams' : 'sticks'}` : 'under the roof') : `${keeper(b)?.on ? 'on' : 'in'} the ${name}${isPegs(b) ? ` in the ${b.pegs!.side} wall` : ''}`)
 
 /** The home with a roof in which a line hangs. Without one it has nothing to hang from. */
 export const roofOver = (built: Built[], p: { x: number; z: number }, d = 0): Home | undefined => homesOf(built).find(h => within(h, p.x, p.z, d) && roofed(h))
